@@ -1,0 +1,257 @@
+// Responsive and accessibility smoke test for the running dev app.
+//
+//   npm run dev        (in another terminal)
+//   npm run smoke
+//
+// Drives a headless Chrome/Edge over the DevTools Protocol at 320–1920px,
+// checks navigation, keyboard access, routes, error states and console
+// output, and saves screenshots to scripts/smoke/output (gitignored).
+// SMOKE_BASE overrides the app URL (default http://localhost:5173).
+import { fileURLToPath } from "node:url";
+
+import { BASE, findBrowser, sleep, start } from "./harness.mjs";
+
+const chromePath = findBrowser();
+const outDir = fileURLToPath(new URL("./output", import.meta.url));
+
+try {
+  const response = await fetch(`${BASE}/api/health`);
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+} catch (error) {
+  console.error(`The app is not reachable at ${BASE} (${error.message}). Start it with "npm run dev" first.`);
+  process.exit(2);
+}
+const results = [];
+const check = (name, ok, detail = "") => results.push({ name, ok: !!ok, detail });
+
+const b = await start(chromePath, outDir);
+const { send, evaluate, waitFor, viewport, go, shot, clickSel, consoleIssues, TAB, ENTER, ESC } = b;
+
+const BOTTOM = 'nav[aria-label="Main navigation"]:not(#app-sidebar nav)';
+const MORE_BTN = `${BOTTOM} li:last-child button`;
+const sidebarWidth = `Math.round(document.getElementById('app-sidebar').getBoundingClientRect().width)`;
+
+const layoutProbe = `(() => {
+  const vw = window.innerWidth, de = document.documentElement;
+  const sidebar = document.getElementById('app-sidebar');
+  const bottom = document.querySelector(${JSON.stringify(BOTTOM)});
+  const tabs = [...bottom.querySelectorAll('li > a, li > button')];
+  const logoText = [...sidebar.querySelectorAll('p')].find(p => p.textContent === 'ORIGIN COMPANION');
+  const sb = sidebar.getBoundingClientRect();
+  return {
+    scrollW: de.scrollWidth, overflowX: de.scrollWidth > vw,
+    sidebarDisplay: getComputedStyle(sidebar).display, sidebarW: Math.round(sb.width),
+    bottomDisplay: getComputedStyle(bottom).display,
+    tabLabelsFit: tabs.every(t => { const s = t.querySelector('span'); return !s || s.scrollWidth <= t.clientWidth; }),
+    minTabHeight: Math.min(...tabs.map(t => t.getBoundingClientRect().height)),
+    logoFits: getComputedStyle(sidebar).display !== 'none' ? logoText.getBoundingClientRect().right <= sb.right - 8 : null,
+    headerTitle: document.querySelector('header p.font-display')?.textContent,
+    api: document.querySelector('header [role=status]')?.textContent,
+    fnClasses: [...document.querySelectorAll('[class]')].filter(el => String(el.getAttribute('class')).includes('=>')).length,
+  };
+})()`;
+
+try {
+  await viewport(1280); await go("/");
+  await evaluate("localStorage.clear()");
+
+  // 1. Layout at each width (expanded sidebar).
+  for (const w of [320, 375, 430, 768, 1024, 1280, 1920]) {
+    await viewport(w, w < 768 ? 740 : 900);
+    await go("/");
+    const p = await evaluate(layoutProbe);
+    const desktop = w >= 1024;
+    check(`${w}px: no horizontal overflow`, !p.overflowX, `scrollWidth=${p.scrollW}`);
+    check(`${w}px: ${desktop ? "sidebar shown, bottom nav hidden" : "bottom nav shown, sidebar hidden"}`,
+      desktop ? p.sidebarDisplay === "flex" && p.bottomDisplay === "none" : p.sidebarDisplay === "none" && p.bottomDisplay !== "none",
+      `sidebar=${p.sidebarDisplay} bottom=${p.bottomDisplay}`);
+    if (!desktop) check(`${w}px: tab labels fit, tap targets >= 44px`, p.tabLabelsFit && p.minTabHeight >= 44, `minTabHeight=${p.minTabHeight}`);
+    if (desktop) check(`${w}px: sidebar logo text fits`, p.logoFits, `sidebarW=${p.sidebarW}`);
+    check(`${w}px: header shows Overview and live API status`, p.headerTitle === "Overview" && /API online/i.test(p.api), `${p.headerTitle} / ${p.api}`);
+    check(`${w}px: no stringified function classes`, p.fnClasses === 0, `count=${p.fnClasses}`);
+    await shot(`${w}-overview`);
+  }
+
+  // 2. Mobile More drawer.
+  await viewport(375, 740); await go("/");
+  await clickSel(MORE_BTN);
+  let d = await evaluate(`({ dialog: !!document.querySelector('[role=dialog]'), title: document.querySelector('[role=dialog] h2')?.textContent, expanded: document.querySelector(${JSON.stringify(MORE_BTN)}).getAttribute('aria-expanded'), links: [...document.querySelectorAll('[role=dialog] a')].map(a => a.textContent) })`);
+  check("More: drawer opens as a titled dialog, aria-expanded=true", d.dialog && d.title === "More modules" && d.expanded === "true", JSON.stringify(d));
+  check("More: lists the 7 non-tab modules", d.links.length === 7, d.links.join(", "));
+  await shot("375-more-open");
+  await viewport(320, 640); await sleep(300);
+  d = await evaluate(`(() => { const dlg = document.querySelector('[role=dialog]'); return { fits: dlg.scrollWidth <= dlg.clientWidth, h: Math.round(dlg.getBoundingClientRect().height), vh: innerHeight }; })()`);
+  check("More: drawer fits at 320x640 without horizontal overflow", d.fits && d.h <= d.vh, JSON.stringify(d));
+  await shot("320-more-open");
+  await viewport(375, 740); await sleep(200);
+  await clickSel('[role=dialog] a[href="/codex"]');
+  await sleep(500);
+  d = await evaluate(`({ path: location.pathname, dialog: !!document.querySelector('[role=dialog]'), focus: document.activeElement?.id, header: document.querySelector('header p.font-display')?.textContent, moreActive: document.querySelector(${JSON.stringify(MORE_BTN)}).className.includes('text-primary'), h1: document.querySelector('main h1')?.textContent, title: document.title })`);
+  check("More: picking a module navigates and closes the drawer", d.path === "/codex" && !d.dialog, JSON.stringify(d));
+  check("More: focus moves to main content after navigating", d.focus === "main-content", `activeElement=${d.focus}`);
+  check("More: More tab shows active state on a More route", d.moreActive && d.header === "Codex" && d.h1 === "Codex", JSON.stringify(d));
+  check("Document title follows route", d.title === "Codex · ORIGIN COMPANION", d.title);
+  await shot("375-codex");
+
+  await clickSel(MORE_BTN);
+  await ESC(); await sleep(400);
+  d = await evaluate(`({ dialog: !!document.querySelector('[role=dialog]'), focusText: document.activeElement?.textContent })`);
+  check("More: Escape closes and returns focus to the More button", !d.dialog && d.focusText === "More", JSON.stringify(d));
+
+  await clickSel(MORE_BTN);
+  await evaluate("history.back()"); await sleep(600);
+  d = await evaluate(`({ path: location.pathname, dialog: !!document.querySelector('[role=dialog]') })`);
+  check("More: browser Back closes the drawer", !d.dialog, JSON.stringify(d));
+
+  await clickSel(`${BOTTOM} a[href="/market"]`);
+  d = await evaluate(`({ path: location.pathname, current: document.querySelector(${JSON.stringify(BOTTOM + " a[aria-current=page]")})?.textContent })`);
+  check("Bottom tab: navigates and marks aria-current", d.path === "/market" && d.current === "Market", JSON.stringify(d));
+
+  await clickSel(MORE_BTN);
+  await viewport(1280, 900); await sleep(500);
+  check("More: drawer closes when resized to desktop", !(await evaluate("!!document.querySelector('[role=dialog]')")));
+
+  // 3. Desktop sidebar.
+  await go("/");
+  await clickSel('#app-sidebar button[aria-label="Collapse sidebar"]'); await sleep(300);
+  d = await evaluate(`({ w: ${sidebarWidth}, stored: localStorage.getItem('origin-companion:ui'), expanded: document.querySelector('#app-sidebar button[aria-controls]')?.getAttribute('aria-expanded') })`);
+  check("Sidebar: collapses to 72px with aria-expanded=false", d.w === 72 && d.expanded === "false", JSON.stringify(d));
+  check("Sidebar: stores only the collapse flag", d.stored === '{"state":{"sidebarCollapsed":true},"version":1}', d.stored);
+  await go("/roadmap");
+  check("Sidebar: collapsed state survives a reload", (await evaluate(sidebarWidth)) === 72);
+  d = await evaluate(`(() => { const a = document.querySelector('#app-sidebar a[aria-current=page]'); return { current: a?.textContent, bg: getComputedStyle(a).backgroundColor, justify: getComputedStyle(a).justifyContent, srOnly: a.querySelector('span').className.includes('sr-only'), fnClasses: [...document.querySelectorAll('[class]')].filter(el => String(el.getAttribute('class')).includes('=>')).length }; })()`);
+  check("Sidebar (collapsed): active item highlighted and centred, label sr-only", d.current === "Roadmap" && d.bg !== "rgba(0, 0, 0, 0)" && d.justify === "center" && d.srOnly && d.fnClasses === 0, JSON.stringify(d));
+  await evaluate(`document.querySelector('#app-sidebar a[href="/codex"]').focus()`); await sleep(500);
+  d = await evaluate(`document.querySelector('[role=tooltip]')?.textContent`);
+  check("Sidebar (collapsed): icon shows tooltip label on focus", d === "Codex", `tooltip=${d}`);
+  await shot("1280-collapsed-tooltip");
+  await clickSel('#app-sidebar button[aria-label="Expand sidebar"]');
+  check("Sidebar: expands back to 256px", (await evaluate(sidebarWidth)) === 256);
+  d = await evaluate(`(() => { const a = document.querySelector('#app-sidebar a[aria-current=page]'); return { current: a?.textContent, bg: getComputedStyle(a).backgroundColor }; })()`);
+  check("Sidebar (expanded): active item highlighted", d.current === "Roadmap" && d.bg !== "rgba(0, 0, 0, 0)", JSON.stringify(d));
+  await shot("1280-roadmap");
+
+  // 4. Keyboard.
+  await go("/");
+  await TAB();
+  d = await evaluate(`({ text: document.activeElement?.textContent, visible: document.activeElement?.getBoundingClientRect().width > 1 })`);
+  check("Keyboard: first Tab reaches a visible skip link", d.text === "Skip to main content" && d.visible, JSON.stringify(d));
+  await shot("1280-skip-link");
+  await ENTER();
+  d = await evaluate(`({ focus: document.activeElement?.id, hash: location.hash })`);
+  check("Keyboard: skip link focuses main without changing the URL", d.focus === "main-content" && d.hash === "", JSON.stringify(d));
+  await go("/");
+  await TAB(); await TAB(); await TAB();
+  d = await evaluate(`(() => { const el = document.activeElement; const cs = getComputedStyle(el); return { text: el.textContent, outline: cs.outlineStyle + ' ' + cs.outlineWidth }; })()`);
+  check("Keyboard: sidebar links show a visible focus outline", d.outline === "solid 2px", JSON.stringify(d));
+  await ENTER(); await sleep(300);
+  check("Keyboard: Enter on a sidebar link navigates", (await evaluate("location.pathname")) !== "/", await evaluate("location.pathname"));
+
+  // 5. Unknown route and deep link.
+  await go("/does-not-exist");
+  d = await evaluate(`({ header: document.querySelector('header p.font-display')?.textContent, h1: document.querySelector('main h1')?.textContent, path: document.querySelector('main .font-mono')?.textContent, title: document.title, current: document.querySelector('#app-sidebar a[aria-current=page]')?.textContent ?? null, home: !!document.querySelector('main a[href="/"]') })`);
+  check("404: unknown route shows the not-found page in the shell", d.header === "Page not found" && d.h1 === "Page not found" && d.path === "/does-not-exist" && d.title === "Page not found · ORIGIN COMPANION" && d.current === null && d.home, JSON.stringify(d));
+  await go("/star-chart");
+  check("Deep link /star-chart highlights Star Chart", (await evaluate(`document.querySelector('#app-sidebar a[aria-current=page]')?.textContent`)) === "Star Chart");
+
+  // 6. Malformed stored preferences.
+  await evaluate(`localStorage.setItem('origin-companion:ui', '{"state":{"sidebarCollapsed":"yes"},"version":1}')`);
+  await go("/");
+  check("Malformed stored preference falls back to expanded", (await evaluate(sidebarWidth)) === 256);
+  await evaluate(`localStorage.setItem('origin-companion:ui', 'not json')`);
+  await go("/");
+  check("Corrupt stored preference does not crash the app", await evaluate(`!!document.getElementById('app-sidebar')`));
+  await evaluate("localStorage.clear()");
+
+
+  // 9. Phase 1.4: every module route, Overview, Settings, dev route, focus, errors.
+  await viewport(1280, 900);
+  const modules = [["/", "Overview", "Command Center"], ["/assistant", "Assistant", "Command Center"], ["/roadmap", "Roadmap", "Command Center"], ["/profile", "Profile", "Progression"], ["/mastery", "Mastery", "Progression"], ["/star-chart", "Star Chart", "Progression"], ["/codex", "Codex", "Knowledge & Tools"], ["/market", "Market", "Knowledge & Tools"], ["/world-state", "World State", "Knowledge & Tools"], ["/inventory", "Inventory", "Knowledge & Tools"], ["/settings", "Settings", "System"]];
+  for (const [path, label, group] of modules) {
+    await go(path);
+    await waitFor("!!document.querySelector('main h1')", 5000);
+    d = await evaluate(`({ h1: document.querySelector('main h1')?.textContent, header: document.querySelector('header p.font-display')?.textContent, group: document.querySelector('header p.section-label')?.textContent, current: document.querySelector('#app-sidebar a[aria-current=page]')?.textContent, title: document.title, mainLabel: document.getElementById('main-content').getAttribute('aria-label') })`);
+    check(`Route ${path}: page, header, active nav and title agree`, d.h1 === label && d.header === label && d.group === group && d.current === label && d.title === `${label} · ORIGIN COMPANION` && d.mainLabel === label, JSON.stringify(d));
+  }
+  await go("/codex");
+  d = await evaluate(`({ phase: document.querySelector('main [data-slot=card-title]')?.textContent, items: document.querySelectorAll('main ul li').length })`);
+  check("Upcoming module page states its planned phase and capabilities", /Phase 3/.test(d.phase) && d.items >= 3, JSON.stringify(d));
+
+  await go("/");
+  d = await evaluate(`({ heading: document.getElementById('connect-account-heading')?.textContent, badge: [...document.querySelectorAll('main [data-slot=badge]')].map(b => b.textContent), panels: [...document.querySelectorAll('main h3')].map(h => h.textContent) })`);
+  check("Overview: connect-account state, no player data", d.heading === "Connect your Warframe account" && d.badge.includes("No account connected") && d.panels.join(",") === "Next objective,Session plan,Live activities,Sync status", JSON.stringify(d));
+  await shot("1280-overview-connect");
+  await clickSel('main a[href="/settings"]');
+  await waitFor("location.pathname === '/settings' && !!document.getElementById('account')", 5000);
+  d = await evaluate(`({ path: location.pathname, account: !!document.getElementById('account'), focus: document.activeElement?.id, devLink: !!document.querySelector('main a[href="/dev/design-system"]') })`);
+  check("Overview: Account settings link opens Settings; focus moves to main", d.path === "/settings" && d.account && d.focus === "main-content", JSON.stringify(d));
+  check("Settings: developer link shown in dev build", d.devLink);
+  await clickSel('main a[href="/dev/design-system"]');
+  await waitFor("location.pathname === '/dev/design-system' && !!document.querySelector('main h1')", 5000);
+  d = await evaluate(`({ h1: document.querySelector('main h1')?.textContent, header: document.querySelector('header p.font-display')?.textContent, group: document.querySelector('header p.section-label')?.textContent, current: document.querySelector('#app-sidebar a[aria-current=page]')?.textContent ?? null })`);
+  check("Dev route /dev/design-system renders the preview in the shell", d.h1 === "Design System" && d.header === "Design System" && d.group === "Development" && d.current === null, JSON.stringify(d));
+
+  await go("/");
+  await clickSel('#app-sidebar a[href="/market"]');
+  await waitFor("location.pathname === '/market'", 5000);
+  d = await evaluate("document.activeElement?.id");
+  check("Sidebar navigation moves focus to the new page", d === "main-content", `activeElement=${d}`);
+
+  await viewport(320, 640);
+  for (const path of ["/", "/settings", "/codex", "/does-not-exist-with-a-very-long-address-segment-to-test-wrapping"]) {
+    await go(path);
+    d = await evaluate("({ w: document.documentElement.scrollWidth, vw: innerWidth })");
+    check(`320px ${path.slice(0, 24)}: no horizontal overflow`, d.w <= d.vw, JSON.stringify(d));
+  }
+  await go("/"); await shot("320-overview-connect");
+  await go("/settings"); await shot("320-settings");
+  await viewport(1280, 900);
+
+  // Route error boundary: fail the Assistant page chunk.
+  await go("/");
+  const errBefore = consoleIssues.length;
+  await send("Fetch.enable", { patterns: [{ urlPattern: "*AssistantPage*" }] });
+  const chunkFailer = (ev) => { const m = JSON.parse(ev.data); if (m.method === "Fetch.requestPaused") send("Fetch.failRequest", { requestId: m.params.requestId, errorReason: "ConnectionRefused" }); };
+  b.ws.addEventListener("message", chunkFailer);
+  await clickSel('#app-sidebar a[href="/assistant"]');
+  const shown = await waitFor("/failed to load/i.test(document.querySelector('main [role=alert]')?.textContent || '')", 8000);
+  d = await evaluate(`({ alert: document.querySelector('main [role=alert] h3')?.textContent, sidebar: getComputedStyle(document.getElementById('app-sidebar')).display, header: document.querySelector('header p.font-display')?.textContent, retry: !!document.querySelector('main [role=alert] button') })`);
+  check("Route error: failed page shows an error with retry inside the shell", shown && d.sidebar === "flex" && d.header === "Assistant" && d.retry, JSON.stringify(d));
+  await shot("1280-route-error");
+  b.ws.removeEventListener("message", chunkFailer);
+  await send("Fetch.disable");
+  consoleIssues.splice(errBefore); // React logs the caught error; expected here
+
+  // 7. Reduced motion.
+  await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  await go("/");
+  d = await evaluate(`getComputedStyle(document.querySelector('.animate-status-pulse')).animationIterationCount`);
+  check("Reduced motion: pulse animation runs once", d === "1", `iteration-count=${d}`);
+  await send("Emulation.setEmulatedMedia", { features: [] });
+
+  // 8. API offline (health requests failed in the browser).
+  const before = consoleIssues.length;
+  await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/health*" }] });
+  const failer = (ev) => { const m = JSON.parse(ev.data); if (m.method === "Fetch.requestPaused") send("Fetch.failRequest", { requestId: m.params.requestId, errorReason: "ConnectionRefused" }); };
+  b.ws.addEventListener("message", failer);
+  await send("Page.navigate", { url: BASE + "/dev/design-system" });
+  const offline = await waitFor("/API offline/.test(document.querySelector('header [role=status]')?.textContent||'')", 10000);
+  await waitFor("!!document.querySelector('main [role=alert] p')", 5000);
+  d = await evaluate(`document.querySelector('main [role=alert] p')?.textContent`);
+  check("API offline: header badge and real error message shown", offline && /Unable to reach the Origin Companion server/.test(d || ""), d);
+  await shot("1280-api-offline");
+  b.ws.removeEventListener("message", failer);
+  await send("Fetch.disable");
+  consoleIssues.splice(before); // expected network errors from the simulated outage
+} catch (err) {
+  check("smoke script ran to completion", false, String((err && err.stack) || err));
+} finally {
+  b.stop();
+}
+
+const failed = results.filter((r) => !r.ok);
+for (const r of results) console.log(`${r.ok ? "PASS" : "FAIL"}  ${r.name}${r.ok ? "" : "  -> " + r.detail}`);
+console.log(`\n${results.length - failed.length}/${results.length} passed`);
+console.log(`Console errors/warnings: ${consoleIssues.length}`);
+for (const c of [...new Set(consoleIssues)]) console.log("  " + c);
+process.exit(failed.length ? 1 : 0);

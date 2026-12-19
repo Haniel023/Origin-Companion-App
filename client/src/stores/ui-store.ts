@@ -14,7 +14,7 @@ interface UiState extends UiPreferences {
   setSidebarCollapsed: (collapsed: boolean) => void;
 }
 
-function readPersistedPreferences(value: unknown): Partial<UiPreferences> {
+export function readPersistedPreferences(value: unknown): Partial<UiPreferences> {
   if (typeof value !== "object" || value === null) {
     return {};
   }

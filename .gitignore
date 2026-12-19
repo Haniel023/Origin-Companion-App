@@ -34,3 +34,5 @@ Thumbs.db
 
 # Testing
 coverage/
+# Smoke test screenshots and browser profile
+scripts/smoke/output/

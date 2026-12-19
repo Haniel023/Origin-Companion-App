@@ -7,7 +7,7 @@ export interface RouteMeta {
   group?: string;
 }
 
-function isRouteMeta(value: unknown): value is RouteMeta {
+export function isRouteMeta(value: unknown): value is RouteMeta {
   return (
     typeof value === "object" &&
     value !== null &&

@@ -1,7 +1,16 @@
+/** A single validation problem, safe to show to the user. */
+export interface ValidationIssue {
+    /** Dotted path to the offending field, e.g. "body.accountId"; empty for the root. */
+    path: string;
+    message: string;
+}
+
 export interface ApiResponse<T>{
     success: boolean;
     data?: T;
     message?: string;
+    /** Present on 400 responses caused by invalid input. */
+    errors?: ValidationIssue[];
 }
 
 export interface HealthResponse{

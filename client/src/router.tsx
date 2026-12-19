@@ -64,7 +64,7 @@ function notFoundRoute(): RouteObject {
   return { path: "*", element: <NotFoundPage />, handle };
 }
 
-export const router = createBrowserRouter([
+export const routes: RouteObject[] = [
   {
     element: <AppShell />,
     // Last resort: the shell itself failed to render.
@@ -81,4 +81,6 @@ export const router = createBrowserRouter([
       },
     ],
   },
-]);
+];
+
+export const router = createBrowserRouter(routes);

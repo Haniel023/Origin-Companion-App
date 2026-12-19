@@ -107,7 +107,7 @@ What exists:
 - Prisma CLI telemetry is disabled by default (`CHECKPOINT_DISABLE`).
 - `server/.env.example` documents all variables.
 
-Scripts (server workspace; run from the root with `-w server`): `db:generate`, `db:migrate` (create a migration in development), `db:deploy`, `db:status`, `db:studio`, `test`, `test:watch`. The root `npm test` runs the server tests.
+Scripts (server workspace; run from the root with `-w server`): `db:generate`, `db:migrate` (create a migration in development), `db:deploy`, `db:status`, `db:studio`, `test`, `test:watch`. The root `npm test` runs the server and client tests (from Phase 1.6).
 
 Tests: Vitest 5 and Supertest. `vitest.config.ts` gives each run a throwaway SQLite file in the OS temp folder. A global setup applies the committed migrations with `prisma migrate deploy`, so the migration itself is tested, and removes the file afterwards. The suite covers:
 
@@ -121,9 +121,47 @@ Verification (2026-12-19): `npm run typecheck`, `npm run lint -w client`, `npm r
 
 Known issue: `npm audit` reports a high-severity ReDoS in `effect`, which is used only by the Prisma CLI's config loader (`@prisma/config`). That is a development tool reading a local config file. The only offered fix is downgrading to Prisma 6 (breaking), so it is accepted for now and should be rechecked when Prisma 7.x updates.
 
+## Phase 1.6 — Integration and testing (implemented 2026-12-19)
+
+What exists:
+
+- **Consistent API errors.** Every failure returns the `ApiResponse` envelope with `success: false` and a `message`.
+  - The error handler is `server/src/middleware/error-handler.ts`.
+  - Validation failures (400) add `errors: [{ path, message }]`, which is the shared `ValidationIssue` type.
+  - Malformed JSON gets 400 "Malformed JSON body". Bodies over 100 kB get 413.
+  - `HttpError` helpers (`server/src/utils/http-error.ts`) carry 404, 409, 429, 502 and 503 answers.
+  - Anything else becomes a generic 500. Stack traces and internal messages never reach the response. Logs contain only the method, path and error name, never bodies or query strings.
+- **Request validation:** `validate({ body, query, params })` in `server/src/middleware/validate.ts`. Parsed values are stored on `res.locals.validated` because `req.query` is read-only in Express 5. Handlers read them with `getValidated(res)`.
+- **App factory:** `createApp()` in `server/src/app.ts`. Tests build isolated apps with test-only routes. `trust proxy` stays off while the server is loopback-only.
+- **Client API layer** (`client/src/services/api.ts`):
+  - `ApiError` carries the HTTP status and validation issues.
+  - Requests time out after 15s.
+  - Failures get plain-language messages: server unreachable, timeout, or proxy answered without a backend.
+  - `apiGet` and `apiSend` are the shared helpers for later phases.
+- **Client tests:** Vitest with jsdom (`client/vitest.config.ts`, which reuses the Vite config and aliases) and Testing Library. jsdom is held at 29.x because jsdom 30 and later need Node ≥ 22.22.2, and this machine has 22.16.0.
+- **Committed browser smoke test:** `scripts/smoke/`, run with `npm run smoke` while `npm run dev` is running.
+  - It has no dependencies. It drives a local headless Chrome or Edge over the DevTools Protocol (`SMOKE_BROWSER` overrides the executable path, `SMOKE_BASE` the URL).
+  - Screenshots go to `scripts/smoke/output/`, which is ignored by Git.
+
+Tests (`npm test` runs both workspaces):
+
+- Server, 34 tests:
+  - Everything from Phase 1.5.
+  - Error handling: malformed JSON, oversize bodies, body/query/path validation with issues, coerced values reaching handlers, HttpError statuses, no leaked stack traces or messages, and unknown routes for every method.
+- Client, 35 tests:
+  - The navigation registry and active-state rules.
+  - UI preference persistence, including malformed stored values.
+  - The API client: envelope, error status and issues, network failure, timeout, non-JSON 5xx, non-envelope JSON, request headers, and 503 database health.
+  - The feedback components' roles and actions.
+  - Full router rendering in memory: the Overview connect-account state, module routes with active link and title, 404, the dev route, and focus moving after navigation.
+
+Verification (2026-12-19):
+
+- `npm run typecheck`, `npm run lint -w client`, `npm run build` and `npm test` (69 tests) pass.
+- `npm run smoke` against the dev server: 85/85 passed with no console errors or warnings.
+- Live probes returned the right answers: `/api/health` contract, JSON 404, and malformed JSON → 400 envelope.
+
 ## Known gaps (scheduled)
 
-- No JSON error handler on the server: malformed JSON bodies return Express's HTML error page with a stack trace in development (Phase 1.6).
-- No client-side tests yet (Phase 1.6). The browser smoke scripts used so far are not committed.
 - Production hosting must serve `index.html` for client routes (history fallback) when deployment is designed.
 - TypeScript differs per workspace: client 6.0.3, server and shared 7.0.2. Align deliberately later.

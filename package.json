@@ -14,7 +14,8 @@
     "dev:server": "npm run dev -w server",
     "build": "npm run build -w client && npm run build -w server",
     "typecheck": "npm run typecheck -w shared && npm run typecheck -w client && npm run typecheck -w server",
-    "test": "npm run test -w server"
+    "test": "npm run test -w server && npm run test -w client",
+    "smoke": "node scripts/smoke/run.mjs"
   },
   "devDependencies": {
     "concurrently": "^10.1.0"
