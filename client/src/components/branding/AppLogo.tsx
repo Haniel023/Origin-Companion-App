@@ -37,9 +37,9 @@ export function AppLogo({
                 <div className="min-w-0">
                     <p
                         className={cn(
-                            "font-display text-xl font-bold",
+                            "font-display text-lg font-bold",
                             "leading-none tracking-wider",
-                            "text-primary"
+                            "whitespace-nowrap text-primary"
                         )}
                     >
                         ORIGIN COMPANION

@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 
 import {
   Activity,
@@ -14,8 +13,6 @@ import {
   LoaderCircle,
   CheckCircle2,
 } from "lucide-react";
-
-import { AppLogo } from "@/components/branding/AppLogo";
 
 import { PageHeader } from "@/components/common/PageHeader";
 import { StatCard } from "@/components/common/StatCard";
@@ -54,7 +51,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 
-import { getServerHealth } from "@/services/api";
+import { useServerHealth } from "@/hooks/use-server-health";
 
 export default function DesignSystemPage() {
   const [progress, setProgress] = useState(65);
@@ -67,11 +64,7 @@ export default function DesignSystemPage() {
     isError,
     isFetching,
     refetch,
-  } = useQuery({
-    queryKey: ["server-health"],
-    queryFn: getServerHealth,
-    refetchInterval: 30_000,
-  });
+  } = useServerHealth();
 
   const backendStatus = isPending
     ? "Connecting"
@@ -89,57 +82,9 @@ export default function DesignSystemPage() {
   ];
 
   return (
-    <main
-      className="
-        min-h-dvh bg-background
-        background-grid
-      "
-    >
-      {/* Header */}
-
-      <header
-        className="
-          sticky top-0 z-20
-          border-b border-border
-          bg-background/90
-          backdrop-blur-xl
-        "
-      >
-        <div
-          className="
-            mx-auto flex max-w-7xl
-            items-center justify-between
-            gap-4 px-4 py-4 sm:px-6
-          "
-        >
-          <AppLogo />
-
-          <div className="hidden sm:block">
-            <StatusBadge
-              status={
-                isPending
-                  ? "warning"
-                  : isError
-                    ? "danger"
-                    : "success"
-              }
-              label={backendStatus}
-              pulse={!isPending && !isError}
-            />
-          </div>
-        </div>
-      </header>
-
-      {/* Main content */}
-
-      <div
-        className="
-          mx-auto max-w-7xl
-          space-y-8 px-4 py-8
-          sm:px-6 lg:py-10
-          animate-fade-in-up
-        "
-      >
+    // Rendered inside AppShell, which provides the header, branding,
+    // live API status badge, page padding and max width.
+    <div className="space-y-8 animate-fade-in-up">
         <PageHeader
           eyebrow="Development build · Phase 1.2"
           title="Design System"
@@ -672,7 +617,6 @@ export default function DesignSystemPage() {
             DESIGN SYSTEM · PHASE 1.2
           </span>
         </footer>
-      </div>
-    </main>
+    </div>
   );
 }
