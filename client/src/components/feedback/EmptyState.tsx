@@ -32,7 +32,7 @@ export function EmptyState({
                     text-muted-foreground
                     "
             >
-                <Icon size={26} strokeWidth={1.5}/>
+                <Icon size={26} strokeWidth={1.5} aria-hidden="true"/>
             </div>
 
             <div className="space-y-1">

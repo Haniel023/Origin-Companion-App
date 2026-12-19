@@ -9,7 +9,7 @@ interface ErrorStateProps {
 
 export function ErrorState({
     title = "Unable to load data",
-    description = "An unexpected error occured. Please try again.",
+    description = "An unexpected error occurred. Please try again.",
     onRetry,
 }: ErrorStateProps){
     return (
@@ -33,6 +33,7 @@ export function ErrorState({
                 <AlertTriangle
                     size={26}
                     strokeWidth={1.5}
+                    aria-hidden="true"
                 />
             </div>
 
@@ -57,7 +58,7 @@ export function ErrorState({
                     variant="outline"
                     onClick={onRetry}
                 >
-                    <RefreshCw size={14}/>
+                    <RefreshCw size={14} aria-hidden="true"/>
                     Try again
                 </Button>
             )}

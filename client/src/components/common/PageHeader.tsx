@@ -31,9 +31,9 @@ export function PageHeader({
 
                     <h1
                         className="
-                        font-display text-3x1
+                        font-display text-3xl
                         font-bold tracking-wide
-                        sm:text-4x1
+                        sm:text-4xl
                         "
                     >
                         {title}

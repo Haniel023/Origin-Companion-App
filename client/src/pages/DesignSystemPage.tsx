@@ -62,6 +62,7 @@ export default function DesignSystemPage() {
 
   const {
     data,
+    error,
     isPending,
     isError,
     isFetching,
@@ -336,10 +337,7 @@ export default function DesignSystemPage() {
           <Card>
             <ErrorState
               title="Backend unavailable"
-              description="
-                Make sure the Express server
-                is running on port 3001.
-              "
+              description={`${error.message}. Make sure the Express server is running on port 3001.`}
               onRetry={() => refetch()}
             />
           </Card>

@@ -21,7 +21,7 @@ export function AppLogo({
                 className={cn(
                     "flex size-11 shrink-0",
                     "items-center justify-center",
-                    "rounded-x1 border border-primary/30",
+                    "rounded-xl border border-primary/30",
                     "bg-primary/5 text-primary",
                     "gold-glow"
                 )}
@@ -37,7 +37,7 @@ export function AppLogo({
                 <div className="min-w-0">
                     <p
                         className={cn(
-                            "font-display text-x1 font-bold",
+                            "font-display text-xl font-bold",
                             "leading-none tracking-wider",
                             "text-primary"
                         )}
