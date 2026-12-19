@@ -11,3 +11,11 @@ export interface HealthResponse{
     timestamp: string;
     uptime: number;
 }
+
+export interface DatabaseHealthResponse {
+    status: "online" | "offline";
+    provider: "sqlite";
+    /** Round-trip time of a trivial query; null when offline. */
+    latencyMs: number | null;
+    timestamp: string;
+}

@@ -51,6 +51,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 
+import { useDatabaseHealth } from "@/hooks/use-database-health";
 import { useServerHealth } from "@/hooks/use-server-health";
 
 export default function DesignSystemPage() {
@@ -71,6 +72,13 @@ export default function DesignSystemPage() {
     : isError
       ? "Offline"
       : "Online";
+
+  const database = useDatabaseHealth();
+  const databaseStatus = database.isPending
+    ? "Checking"
+    : database.data?.status === "online"
+      ? "Online"
+      : "Offline";
 
   const colors = [
     { name: "Void Black", hex: "#0B0E14" },
@@ -95,10 +103,13 @@ export default function DesignSystemPage() {
           actions={
             <Button
               variant="outline"
-              disabled={isFetching}
-              onClick={() => refetch()}
+              disabled={isFetching || database.isFetching}
+              onClick={() => {
+                void refetch();
+                void database.refetch();
+              }}
             >
-              {isFetching ? (
+              {isFetching || database.isFetching ? (
                 <LoaderCircle
                   className="size-4 animate-spin"
                 />
@@ -268,10 +279,21 @@ export default function DesignSystemPage() {
 
             <StatCard
               title="Database"
-              value="Pending"
-              description="Scheduled for Phase 1.5"
+              value={databaseStatus}
+              description={
+                database.data?.status === "online" &&
+                database.data.latencyMs !== null
+                  ? `SQLite · ${database.data.latencyMs} ms query`
+                  : "SQLite"
+              }
               icon={Database}
-              accent="warning"
+              accent={
+                database.isPending
+                  ? "warning"
+                  : database.data?.status === "online"
+                    ? "success"
+                    : "neutral"
+              }
             />
           </div>
         </section>

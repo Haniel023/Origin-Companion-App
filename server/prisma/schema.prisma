@@ -1,0 +1,27 @@
+// Origin Companion database schema (SQLite, Prisma ORM 7).
+// Models are introduced only when a feature needs them; see CLAUDE.md §11.
+// The connection URL lives in prisma.config.ts, not here (Prisma 7).
+
+generator client {
+  provider               = "prisma-client"
+  output                 = "../src/generated/prisma"
+  runtime                = "nodejs"
+  moduleFormat           = "esm"
+  generatedFileExtension = "ts"
+  importFileExtension    = "js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+/// Server-side application settings (for example the sync refresh cooldown).
+/// `value` holds JSON text and is validated by the repository on read.
+model AppSetting {
+  key       String   @id
+  value     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("app_settings")
+}

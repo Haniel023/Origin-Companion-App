@@ -16,6 +16,9 @@ dist/
 *.db-wal
 *.db-shm
 
+# Generated Prisma client (run `npm run db:generate -w server`)
+server/src/generated/
+
 # Logs
 *.log
 
