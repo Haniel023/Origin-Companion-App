@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { NavLink, useLocation } from "react-router-dom";
+import { NavLink, useLocation } from "react-router";
 
 import { DESKTOP_MEDIA_QUERY, useMediaQuery } from "@/hooks/use-media-query";
 import {

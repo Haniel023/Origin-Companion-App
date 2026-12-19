@@ -1,16 +1,15 @@
 import { AppLogo } from "@/components/branding/AppLogo";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { useServerHealth } from "@/hooks/use-server-health";
-import { findNavGroup, type NavItem } from "@/layouts/navigation";
 
 interface AppHeaderProps {
-  /** The module for the current route, if any. */
-  current: NavItem | undefined;
+  /** Title of the current page. */
+  title: string;
+  /** Optional eyebrow, e.g. the navigation group. */
+  group?: string;
 }
 
-export function AppHeader({ current }: AppHeaderProps) {
-  const group = current ? findNavGroup(current.group) : undefined;
-
+export function AppHeader({ title, group }: AppHeaderProps) {
   return (
     <header
       className="
@@ -26,12 +25,12 @@ export function AppHeader({ current }: AppHeaderProps) {
         <div className="min-w-0 flex-1">
           {group && (
             <p className="section-label hidden truncate sm:block">
-              {group.label}
+              {group}
             </p>
           )}
 
           <p className="truncate font-display text-lg leading-tight font-semibold">
-            {current?.label ?? "Page not found"}
+            {title}
           </p>
         </div>
 

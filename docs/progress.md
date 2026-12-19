@@ -38,7 +38,7 @@ What exists:
 
 Deviation from the milestone plan (documented here as required):
 
-- **Minimal routing ahead of Phase 1.4.** Active navigation needs the URL, so React Router (already installed) is used with a single layout route: `/` renders the design preview and every other path renders `ModulePlaceholderPage`. That page shows the module's name and purpose, or "Page not found". Phase 1.4 replaces this with real module routes, a 404 page and a dev-only design preview route.
+- **Minimal routing ahead of Phase 1.4.** Active navigation needed the URL, so React Router was introduced early with a single placeholder route. Resolved in Phase 1.4.
 
 Implementation notes:
 
@@ -57,10 +57,42 @@ Verification (2026-12-19):
   - Simulated API outage.
 - Not covered: real touch devices, iOS safe-area rendering, and screen-reader output.
 
+## Phase 1.4 — Routing and pages (implemented 2026-12-19)
+
+What exists:
+
+- `client/src/router.tsx` defines the routes; `App.tsx` renders `RouterProvider` from `react-router/dom`.
+- The `react-router` package (v7.18.7, unchanged version) replaces `react-router-dom`, following the v7 recommendation.
+- Every module in `navigation.ts` has its own route and page file in `client/src/pages/`. Pages are `React.lazy` chunks shown inside a `Suspense` boundary in the shell, so the header and navigation render straight away.
+- Modules not built yet use `features/modules/UpcomingModulePage.tsx`. It states the planned roadmap phase and capabilities and shows no sample data.
+- **Overview** is the connect-account state. It explains that there is no player data until an account is connected, that a password or session cookies will never be requested, and that setup arrives in Phase 2. Its panels (next objective, session plan, live activities, sync status) say what they are waiting for.
+- **Settings** has an Account card (not connected), a "Stored on this device" note listing exactly what is in localStorage, and planned preferences.
+- **404:** `*` renders `NotFoundPage` inside the shell, showing the requested address and a link back to Overview.
+- **Errors:** a pathless route with `errorElement` catches page errors and failed chunk loads inside the shell, so navigation stays usable, and offers a reload. A root `errorElement` covers failures of the shell itself.
+- **Dev-only design preview:** `/dev/design-system` exists only when `import.meta.env.DEV` is true, and Settings links to it in dev builds. The production bundle was checked: it contains neither the page nor the link.
+- Each route carries `handle: { title, group }`. `hooks/use-route-meta.ts` reads it to drive the header, `document.title` and the `main` landmark label.
+
+Decisions:
+
+- **Focus after navigation:** client-side navigation moves focus to `main`, so keyboard and screen-reader users start on the new page. First load does not move focus, so the skip link stays the first Tab stop.
+- **Vendor chunks:** `vite.config.ts` splits `react`/`react-dom`/`react-router` and other `node_modules` into separate chunks (rolldown `codeSplitting` groups). This removed the 500 kB warning. Build output: app 24 kB, vendor 169 kB, react 312 kB, and each page 0.4–5 kB.
+
+Verification (2026-12-19):
+
+- `npm run typecheck`, `npm run lint -w client` and `npm run build` pass.
+- Dev smoke test: 85/85 checks passed with no console errors or warnings. It covered all Phase 1.3 checks plus:
+  - Every module route: the page heading, header, active navigation item, document title and `main` label all agree.
+  - The Overview connect-account state and its link to Settings.
+  - The dev route and the Settings developer link.
+  - Focus moving to the page after navigation.
+  - No horizontal overflow at 320px on Overview, Settings, a module page and a long 404 address.
+  - A failed page chunk shows the error inside the shell.
+- Production-build test (`vite preview`): 4/4 passed with no console errors. Overview renders with the API reachable through the proxy, the deep link `/codex` works, `/dev/design-system` is a 404, and Settings has no developer card.
+- Not covered: real touch devices, iOS safe-area rendering, and screen-reader output.
+
 ## Known gaps (scheduled)
 
 - No JSON error handler on the server: malformed JSON bodies return Express's HTML error page with a stack trace in development (Phase 1.6).
-- No automated tests yet (Vitest/Supertest in Phase 1.6).
-- The client bundle is about 522 kB (over Vite's 500 kB warning) after adding React Router. Route-level code splitting arrives with real pages in Phase 1.4.
+- No automated tests in the repository yet (Vitest/Supertest in Phase 1.6). The browser smoke scripts used so far are not committed.
+- Production hosting must serve `index.html` for client routes (history fallback) when deployment is designed.
 - TypeScript differs per workspace: client 6.0.3, server and shared 7.0.2. Align deliberately later.
-- Consider importing from `react-router` instead of `react-router-dom` (v7 recommendation) when routing is expanded in Phase 1.4.

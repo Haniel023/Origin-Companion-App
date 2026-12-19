@@ -24,8 +24,21 @@ export interface NavGroup {
   label: string;
 }
 
+export type ModuleId =
+  | "overview"
+  | "assistant"
+  | "roadmap"
+  | "profile"
+  | "mastery"
+  | "star-chart"
+  | "codex"
+  | "market"
+  | "world-state"
+  | "inventory"
+  | "settings";
+
 export interface NavItem {
-  id: string;
+  id: ModuleId;
   label: string;
   path: string;
   icon: LucideIcon;
@@ -176,6 +189,16 @@ export function isNavItemActive(item: NavItem, pathname: string): boolean {
 
 export function findNavItem(pathname: string): NavItem | undefined {
   return navItems.find((item) => isNavItemActive(item, pathname));
+}
+
+export function getNavItem(id: ModuleId): NavItem {
+  const item = navItems.find((candidate) => candidate.id === id);
+
+  if (!item) {
+    throw new Error(`Unknown module: ${id}`);
+  }
+
+  return item;
 }
 
 export function findNavGroup(id: NavGroupId): NavGroup | undefined {
