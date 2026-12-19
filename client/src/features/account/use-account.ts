@@ -1,6 +1,7 @@
 import type { AccountState } from "@origin-companion/shared";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
+import { progressionKeys } from "@/features/progression/use-progression";
 import {
   connectAccount,
   disconnectAccount,
@@ -34,6 +35,8 @@ export function useSnapshots(enabled: boolean) {
 /** Stores the new state and refreshes the data derived from it. */
 function applyState(queryClient: QueryClient, state: AccountState) {
   queryClient.setQueryData(accountKeys.state, state);
+  // Progression views combine profile evidence with game data and manual entries.
+  void queryClient.invalidateQueries({ queryKey: progressionKeys.all });
 
   if (state.connected) {
     void queryClient.invalidateQueries({ queryKey: accountKeys.profile });

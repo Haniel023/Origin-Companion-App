@@ -15,6 +15,7 @@ const EMPTY_STATUS: GameDataStatus = {
   fetchedAt: null,
   sourceRef: null,
   sourceUpdatedAt: null,
+  referenceRef: null,
   stale: false,
   refreshing: false,
   lastError: null,

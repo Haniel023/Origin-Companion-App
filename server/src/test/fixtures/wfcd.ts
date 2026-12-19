@@ -130,11 +130,34 @@ export const WFCD_FIXTURE: Partial<Record<WfcdFile, unknown[]>> = {
     ],
 };
 
+/** worldstate-data reference tables, trimmed; names are illustrative. */
+export const REFERENCE_FIXTURE: WfcdDataset["reference"] = {
+    ref: "89abcdef0123456789abcdef0123456789abcdef",
+    updatedAt: "2026-12-17T00:00:00Z",
+    files: [
+        {
+            file: "solNodes",
+            data: {
+                SolNode27: { value: "E Prime (Earth)", enemy: "Grineer", type: "Exterminate" },
+                SolNode1: { value: "Galatea (Neptune)", enemy: "Corpus", type: "Capture" },
+                CrewBattleNode1: { value: "Sample Skirmish (Earth Proxima)", enemy: "Grineer", type: "Skirmish" },
+                ClanNode2: { value: "Sample Sector (Earth)", enemy: "Infested", type: "Dark Sector Defense" },
+                SolNode0: { value: "SolNode0" },
+            },
+        },
+        {
+            file: "syndicatesData",
+            data: { CetusSyndicate: { name: "Ostrons" }, VentKidsSyndicate: { name: "Vent Kids" }, Broken: 5 },
+        },
+    ],
+};
+
 export function fixtureDataset(overrides: Partial<WfcdDataset> = {}): WfcdDataset {
     return {
         ref: "0123456789abcdef0123456789abcdef01234567",
         updatedAt: "2026-12-18T00:00:00Z",
         files: Object.entries(WFCD_FIXTURE).map(([file, items]) => ({ file: file as WfcdFile, items: items ?? [] })),
+        reference: REFERENCE_FIXTURE,
         ...overrides,
     };
 }

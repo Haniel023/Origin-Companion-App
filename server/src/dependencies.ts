@@ -5,14 +5,17 @@ import { createWarframeProfileSource } from "./integrations/warframe-profile/war
 import { createWfcdItemsSource } from "./integrations/wfcd/wfcd-items-source.js";
 import { createAppSettingRepository } from "./repositories/app-setting.repository.js";
 import { createGameItemRepository } from "./repositories/game-item.repository.js";
+import { createManualProgressRepository } from "./repositories/manual-progress.repository.js";
 import { createProfileRepository } from "./repositories/profile.repository.js";
 import { createAccountService, type AccountService } from "./services/account.service.js";
 import { createGameDataService, type GameDataService } from "./services/game-data.service.js";
+import { createProgressionService, type ProgressionService } from "./services/progression.service.js";
 
 /** Services the HTTP layer depends on; tests substitute their own. */
 export interface AppDependencies {
     accountService: AccountService;
     gameDataService: GameDataService;
+    progressionService: ProgressionService;
 }
 
 export function createDefaultDependencies(): AppDependencies {
@@ -23,14 +26,21 @@ export function createDefaultDependencies(): AppDependencies {
         source: createWfcdItemsSource(),
     });
 
+    const accountService = createAccountService({
+        profiles: createProfileRepository(db),
+        settings,
+        source: env.PROFILE_LIVE_SYNC === "enabled" ? createWarframeProfileSource() : null,
+        guard: createRequestGuard(settings),
+        metadata: gameDataService,
+    });
+
     return {
         gameDataService,
-        accountService: createAccountService({
-            profiles: createProfileRepository(db),
-            settings,
-            source: env.PROFILE_LIVE_SYNC === "enabled" ? createWarframeProfileSource() : null,
-            guard: createRequestGuard(settings),
-            metadata: gameDataService,
+        accountService,
+        progressionService: createProgressionService({
+            account: accountService,
+            gameData: gameDataService,
+            manual: createManualProgressRepository(db),
         }),
     };
 }

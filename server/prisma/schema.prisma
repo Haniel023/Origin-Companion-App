@@ -102,3 +102,24 @@ model GameItem {
   @@index([nameLower])
   @@map("game_items")
 }
+
+/// Reference tables shipped with the game data (node names, syndicate names), stored as JSON.
+model GameReference {
+  key       String   @id
+  data      String
+  updatedAt DateTime @updatedAt
+
+  @@map("game_references")
+}
+
+/// Progress the player recorded by hand. Kept apart from synced snapshots so it survives syncs.
+model ManualProgress {
+  kind      String
+  key       String
+  status    String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@id([kind, key])
+  @@map("manual_progress")
+}

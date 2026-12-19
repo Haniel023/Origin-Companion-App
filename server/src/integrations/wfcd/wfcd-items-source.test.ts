@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { createWfcdItemsSource, GameDataSourceError } from "./wfcd-items-source.js";
+import { createWfcdItemsSource, GameDataSourceError, type WfcdReferenceFile } from "./wfcd-items-source.js";
 
 const SHA = "0123456789abcdef0123456789abcdef01234567";
 
-function source(handler: (url: string) => Response | Error) {
+function source(handler: (url: string) => Response | Error, referenceFiles: readonly WfcdReferenceFile[] = []) {
     const fetchMock = vi.fn(async (input: string | URL | Request) => {
         const result = handler(String(input));
         if (result instanceof Error) throw result;
@@ -15,6 +15,7 @@ function source(handler: (url: string) => Response | Error) {
         source: createWfcdItemsSource({
             fetch: fetchMock as unknown as typeof fetch,
             files: ["Warframes", "Mods"],
+            referenceFiles,
             maxFileBytes: 1024,
         }),
     };
@@ -50,6 +51,42 @@ describe("WFCD items source", () => {
             expect(init.redirect).toBe("error");
             expect(init.signal).toBeInstanceOf(AbortSignal);
         }
+    });
+
+    it("downloads reference tables pinned to the worldstate-data commit", async () => {
+        const REFERENCE_SHA = "89abcdef0123456789abcdef0123456789abcdef";
+        const { source: wfcd, fetchMock } = source(
+            (url) =>
+                url.includes("warframe-worldstate-data/commits")
+                    ? json([{ sha: REFERENCE_SHA, commit: { committer: { date: "2026-12-17T00:00:00Z" } } }])
+                    : url.startsWith("https://api.github.com/")
+                      ? json([{ sha: SHA, commit: { committer: { date: "2026-12-18T00:00:00Z" } } }])
+                      : url.includes("solNodes")
+                        ? json({ SolNode27: { value: "E Prime (Earth)" } })
+                        : json([]),
+            ["solNodes"]
+        );
+
+        const dataset = await wfcd.fetchDataset();
+
+        expect(dataset.reference).toEqual({
+            ref: REFERENCE_SHA,
+            updatedAt: "2026-12-17T00:00:00Z",
+            files: [{ file: "solNodes", data: { SolNode27: { value: "E Prime (Earth)" } } }],
+        });
+        expect(fetchMock.mock.calls.map(([url]) => String(url)).slice(-2)).toEqual([
+            "https://api.github.com/repos/WFCD/warframe-worldstate-data/commits?path=data&per_page=1",
+            `https://raw.githubusercontent.com/WFCD/warframe-worldstate-data/${REFERENCE_SHA}/data/solNodes.json`,
+        ]);
+    });
+
+    it("rejects a reference table that is not an object", async () => {
+        const { source: wfcd } = source(
+            (url) => (url.startsWith("https://api.github.com/") ? json([]) : url.includes("solNodes") ? json([1, 2]) : json([])),
+            ["solNodes"]
+        );
+
+        await expect(wfcd.fetchDataset()).rejects.toThrow(/does not contain a lookup table/);
     });
 
     it("falls back to the master branch when the GitHub API is unavailable", async () => {

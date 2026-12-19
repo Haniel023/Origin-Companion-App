@@ -181,9 +181,9 @@ try {
     d = await evaluate(`({ h1: document.querySelector('main h1')?.textContent, header: document.querySelector('header p.font-display')?.textContent, group: document.querySelector('header p.section-label')?.textContent, current: document.querySelector('#app-sidebar a[aria-current=page]')?.textContent, title: document.title, mainLabel: document.getElementById('main-content').getAttribute('aria-label') })`);
     check(`Route ${path}: page, header, active nav and title agree`, d.h1 === label && d.header === label && d.group === group && d.current === label && d.title === `${label} · ORIGIN COMPANION` && d.mainLabel === label, JSON.stringify(d));
   }
-  await go("/mastery");
+  await go("/roadmap");
   d = await evaluate(`({ phase: document.querySelector('main [data-slot=card-title]')?.textContent, items: document.querySelectorAll('main ul li').length })`);
-  check("Upcoming module page states its planned phase and capabilities", /Phase 4/.test(d.phase) && d.items >= 3, JSON.stringify(d));
+  check("Upcoming module page states its planned phase and capabilities", /Phase 5/.test(d.phase) && d.items >= 3, JSON.stringify(d));
 
   await go("/");
   d = await evaluate(`({ heading: document.getElementById('connect-account-heading')?.textContent, badge: [...document.querySelectorAll('main [data-slot=badge]')].map(b => b.textContent), panels: [...document.querySelectorAll('main h3')].map(h => h.textContent) })`);
@@ -309,6 +309,21 @@ try {
     check("Profile: dashboard sections render", expected.every((h) => d.includes(h)), JSON.stringify(d));
     await shot("1280-profile");
 
+    const gameData = (await (await fetch(`${BASE}/api/codex/status`)).json())?.data;
+    if (gameData?.available) {
+      await go("/mastery");
+      await waitFor("!!document.querySelector('main ul[aria-label=\"Masterable items\"]')", 8000);
+      await clickSel("main input[type=search]");
+      await send("Input.insertText", { text: "Excalibur" });
+      await sleep(300);
+      d = await evaluate("[...document.querySelectorAll('main ul[aria-label=\"Masterable items\"] li')].map((li) => li.querySelector('a')?.textContent + '|' + li.querySelector('[data-slot=badge]')?.textContent).find((t) => t.startsWith('Excalibur|'))");
+      check("Mastery: imported XP marks Excalibur mastered", d === "Excalibur|Mastered", String(d));
+      await go("/star-chart");
+      await waitFor("!!document.querySelector('main ul[aria-label^=Regions] details')", 8000);
+      d = await evaluate("[...document.querySelectorAll('main ul[aria-label^=Regions] li details summary')].map((s) => s.textContent).find((t) => t.startsWith('Earth'))");
+      check("Star Chart: imported mission record counts toward Earth", /^Earth\s*1 \/ \d+/.test(d ?? ""), String(d));
+    }
+
     for (const path of ["/", "/profile", "/settings"]) {
       await viewport(320, 640);
       await go(path);
@@ -359,6 +374,47 @@ try {
     d = await evaluate("document.documentElement.scrollWidth - innerWidth");
     check("Codex 320px: no horizontal overflow", d <= 0, `overflow=${d}px`);
     await viewport(1280, 900);
+  }
+
+  // 12. Phase 4: Mastery and Star Chart (read-only; no manual entries are written).
+  await viewport(1280, 900);
+  const progressionData = (await (await fetch(`${BASE}/api/codex/status`)).json())?.data;
+  await go("/mastery");
+  if (!progressionData?.available) {
+    await waitFor("!!document.querySelector('main h3')", 5000);
+    d = await evaluate("[...document.querySelectorAll('main h3')].map((h) => h.textContent)");
+    check("Mastery: asks for game data first", d.includes("Game data needed"), JSON.stringify(d));
+  } else {
+    const listed = await waitFor("document.querySelectorAll('main ul[aria-label=\"Masterable items\"] li').length > 10", 8000);
+    d = await evaluate("({ headings: [...document.querySelectorAll('main h2')].map((h) => h.textContent), count: document.querySelector('main p[aria-live]')?.textContent })");
+    check("Mastery: checklist, categories and notes render", listed && ["Checklist", "By category", "How this is worked out"].every((h) => d.headings.includes(h)), JSON.stringify(d));
+    await shot("1280-mastery");
+    await viewport(320, 640);
+    d = await evaluate("document.documentElement.scrollWidth - innerWidth");
+    check("Mastery 320px: no horizontal overflow", d <= 0, `overflow=${d}px`);
+    await viewport(1280, 900);
+
+    await go("/star-chart");
+    const regions = await waitFor("document.querySelectorAll('main ul[aria-label^=Regions] details').length > 5", 8000);
+    await clickSel("main ul[aria-label^=Regions] details summary");
+    await sleep(200);
+    d = await evaluate("({ open: !!document.querySelector('main ul[aria-label^=Regions] details[open]'), nodes: document.querySelectorAll('main ul[aria-label^=Regions] details[open] ul li').length })");
+    check("Star Chart: regions render and expand to their nodes", regions && d.open && d.nodes > 0, JSON.stringify(d));
+    await evaluate("[...document.querySelectorAll('main [role=group] button')].find((b) => b.textContent === 'Steel Path')?.setAttribute('data-smoke', 'sp')");
+    await clickSel("[data-smoke=sp]");
+    d = await evaluate("({ pressed: document.querySelector('[data-smoke=sp]')?.getAttribute('aria-pressed'), notice: /Steel Path mapping is unverified/.test(document.querySelector('main').textContent) })");
+    check("Star Chart: Steel Path mode is separate and flagged as unverified", d.pressed === "true" && d.notice, JSON.stringify(d));
+    await shot("1280-star-chart");
+    await viewport(320, 640);
+    d = await evaluate("document.documentElement.scrollWidth - innerWidth");
+    check("Star Chart 320px: no horizontal overflow (region open)", d <= 0, `overflow=${d}px`);
+    await viewport(1280, 900);
+
+    await clickSel("main [role=tab][id$=trigger-quests]");
+    const quests = await waitFor("document.querySelectorAll('main ul[aria-label=Quests] li').length > 10", 8000);
+    d = await evaluate("({ expanded: [...document.querySelectorAll('main ul[aria-label=Quests] button[aria-expanded]')].every((b) => b.getAttribute('aria-expanded') === 'false') })");
+    check("Quests: list renders with descriptions hidden by default", quests && d.expanded, JSON.stringify(d));
+    await shot("1280-quests");
   }
 } catch (err) {
   check("smoke script ran to completion", false, String((err && err.stack) || err));

@@ -286,10 +286,59 @@ Verification (2026-12-19):
 - `npm run smoke`: 98/98 passed with no console errors. New section 11 searches the real data, opens an item, and checks the mobile detail layout and 320px overflow; it never starts a download. The upcoming-page check now uses Mastery (Phase 4), since the Codex is implemented.
 - The synthetic smoke profile showed "Excalibur" matched by game data (official name, max rank 30, Codex link, "matched 1 of 1 items").
 
+## Phase 4 — Progression tracking (implemented 2026-12-19)
+
+### Rules and sources
+
+- **Mastery rules** (Warframe Wiki, Mastery Rank and Affinity pages, read 2026-12-19; the wiki is community documentation):
+  - 100 mastery points per rank for weapons, Zaw strikes, Kitgun chambers and Archwing/Sentinel weapons; 200 per rank for Warframes, companions, Archwings, K-Drives and Necramechs.
+  - Cumulative affinity for rank N: 500 × N² for 100-point items, 1,000 × N² for 200-point items. Only verified up to rank 30, so ranks 31–40 are never derived from XP. Rank-40 items show "Rank 30+" until you mark them mastered. Necramechs are treated as rank-40 items although WFCD does not set a cap for them.
+  - Mastery Rank N needs 2,500 × N² total up to MR 30, then 147,500 more per Legendary rank. Intrinsic ranks give 1,500 each and junctions 1,000 each.
+- **Game data additions:** the download now also fetches `solNodes.json` (node names, mission types, factions) and `syndicatesData.json` from **WFCD warframe-worldstate-data** (MIT), pinned to its own latest data commit and stored in the new `GameReference` table in the same transaction as the items. The attribution text names both repositories.
+  - Verified live with a script that downloads only the reference tables (commit `28da799`): 456 named nodes and 28 syndicates, for example SolNode203 → Abaddon (Europa), Capture, Corpus, and RadioLegion3Syndicate → Glassmaker.
+  - Datasets downloaded before this phase have no reference tables until the next update. Until then, mission types and factions are blank and syndicate names fall back to the curated map.
+- **Mission records:** the normalizer (version 3) now keeps every mission tag with its tier and completion count, so stored snapshots are rebuilt on read.
+
+### What exists
+
+- **Mastery** (`engines/progression/mastery.ts`, `/mastery`):
+  - Every masterable WFCD item (812 visible on 2026-12-19), its status (mastered, in progress, no XP recorded), rank, XP, points and evidence (from your profile, marked by you, or no evidence).
+  - Summary of items mastered and in progress, an equipment mastery estimate, and the profile's Mastery Rank with the next threshold.
+  - "Sources this app can count" adds equipment, intrinsics and junctions, and says that nodes, Steel Path and untracked items also count, so it is never shown as your real total.
+  - Breakdown by category, a filterable checklist (name, category, status, 60 at a time) and notes on the rules and their limits: amps, some modular parts and items WFCD does not mark masterable are not tracked, and items with XP outside the list are counted.
+- **Star Chart** (`engines/progression/star-chart.ts`, `/star-chart`):
+  - Regions in WFCD system order, each an expandable card with per-node mission type, faction, enemy level and status. Normal and Steel Path are separate modes; Steel Path is labelled unverified (profile tier 1).
+  - Junctions are taken from `XToYJunction` tags, shown as "Earth → Venus" and counted against the wiki's 13.
+  - Records outside the regions are grouped as Railjack, Dark Sectors, Events, Conclave or other locations. Tags that match nothing, and tiers other than base and 1, are counted, not interpreted.
+  - A record with zero completions is not a completion, and a missing record reads "No record" (unknown), never "incomplete".
+- **Quests** (Quests tab on `/star-chart`): public profile data has no quest progress, so the WFCD quest list is tracked by hand (not tracked, not started, in progress, complete). Descriptions stay hidden until revealed because they can spoil the story. The list includes a few keys that are not story quests, as WFCD does.
+- **Manual progress** (Prisma `ManualProgress`, migration `progression`): your corrections for items, nodes (per mode) and quests.
+  - They override evidence and are stored apart from snapshots, so they survive syncs, imports and disconnects.
+  - Each key must exist in the local game data with the right category, and each kind accepts only its own statuses.
+  - Settings → "Stored on this device" has a confirmed "Clear manual progress", and the disconnect dialog says manual progress is kept.
+- **Syndicate names:** unverified syndicate tags now take their names from the reference table when game data is present.
+- **API** (`/api/progression`): `GET /mastery`, `GET /star-chart`, `GET /quests`, `GET /manual`, `PUT /manual` (`{kind, key, status | null}`, strict, discriminated by kind), `DELETE /manual`. Mutations are limited to 120/min.
+- **Client refresh:** account changes and a finished game data update now refresh the progression views, Codex results and the profile view.
+
+### Tests
+
+- Server, 168 tests (25 new): mastery rules (point classes, exact rank thresholds, caps, MR and Legendary thresholds), item status including rank-40 and manual cases, the mastery summary against the sample profile, reference table parsing, Star Chart grouping and ordering, Steel Path separation, manual precedence, junction labels, other and unmapped records, the quest log, syndicate enrichment, mission record normalization, the WFCD reference download, and the progression service and routes against SQLite (no sources, combined data, validation, overrides surviving a new import and a disconnect, clearing).
+- Client, 63 tests (5 new): the Mastery page asking for game data, the summary, filters and a correction; the Star Chart mode switch with a Steel Path correction; hidden quest descriptions and a quest status; clearing manual progress from Settings.
+
+### Verification (2026-12-19)
+
+- `npm run typecheck`, `npm run lint -w client`, `npm run build` and `npm test` (231 tests) pass.
+- The dev server applied the `progression` migration on start. With the real game data: 812 masterable items in 10 categories, 281 nodes in 24 regions, 48 quests.
+- `npm run smoke`: 106/106 passed with no console errors.
+  - Section 10 now also checks that the synthetic import marks Excalibur mastered and counts its Earth mission record.
+  - New section 12 checks the Mastery checklist, expanding a region, the Steel Path mode and its notice, the quest list with hidden descriptions, and 320px overflow. It writes no manual entries.
+  - The upcoming-page check now uses Roadmap (Phase 5).
+
 ## Known gaps (scheduled)
 
 - The live profile lookup is untested against the real endpoint (see Phase 2). Console platforms are not supported.
-- Item names and families fall back to identifier inference when game data has not been downloaded or an item is not in WFCD. Syndicate names still come from a curated map.
+- Item names and families fall back to identifier inference when game data has not been downloaded or an item is not in WFCD. Syndicate names come from a curated map plus, once game data is updated, the WFCD reference table.
+- Mastery ranks above 30 and the Steel Path tier mapping are unverified (see Phase 4); per-node mastery values are not in the game data, so total mastery is only shown as a lower bound.
 - WFCD relic reward rarity labels are shown as published; some refinements list rarities that do not match their chances.
 - Production hosting must serve `index.html` for client routes (history fallback) when deployment is designed.
 - TypeScript differs per workspace: client 6.0.3, server and shared 7.0.2. Align deliberately later.

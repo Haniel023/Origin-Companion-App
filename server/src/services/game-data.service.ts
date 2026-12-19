@@ -5,13 +5,20 @@ import { env } from "../config/env.js";
 import { relatedIdentifiers, toCodexDetail, toCodexSummary, type StoredGameItem } from "../engines/game-data/codex-detail.js";
 import type { ItemMetadata } from "../engines/game-data/enrich-profile.js";
 import { toGameItemRows } from "../engines/game-data/game-items.js";
+import {
+    EMPTY_REFERENCE,
+    parseSolNodes,
+    parseSyndicateNames,
+    type GameReference,
+} from "../engines/game-data/reference.js";
 import { GameDataSourceError, WFCD_REPOSITORY, type GameDataSource } from "../integrations/wfcd/wfcd-items-source.js";
 import type { AppSettingRepository } from "../repositories/app-setting.repository.js";
-import type { GameItemRepository } from "../repositories/game-item.repository.js";
+import type { GameItem, GameItemRepository, GameItemSummaryRow } from "../repositories/game-item.repository.js";
 import { notFound, tooManyRequests } from "../utils/http-error.js";
 
 export const GAME_DATA_ATTRIBUTION =
-    "Item data from WFCD warframe-items (MIT license). Warframe and related names are trademarks of " +
+    "Item data from WFCD warframe-items and node and syndicate names from WFCD warframe-worldstate-data " +
+    "(both MIT license). Warframe and related names are trademarks of " +
     "Digital Extremes Ltd. Drop chances come from Digital Extremes' published drop tables as compiled " +
     "by WFCD and can change with game updates.";
 
@@ -32,6 +39,9 @@ const datasetSchema = z.object({
     itemCount: z.number().int(),
     skipped: z.number().int(),
     files: z.array(z.object({ file: z.string(), items: z.number().int() })),
+    // Added with the reference tables; older stored datasets lack them.
+    referenceRef: z.string().nullable().default(null),
+    referenceUpdatedAt: z.string().nullable().default(null),
 });
 const attemptSchema = z.object({ at: z.iso.datetime(), error: z.string().nullable() });
 
@@ -46,6 +56,8 @@ export interface GameDataServiceDeps {
 
 export interface MetadataLookup {
     metadata: Map<string, ItemMetadata>;
+    /** Syndicate tag → official name, from the reference tables. */
+    syndicates: Map<string, string>;
     fetchedAt: string | null;
 }
 
@@ -58,12 +70,42 @@ export interface GameDataService {
     search(options: { query: string; category: string | null; limit: number; offset: number }): Promise<CodexSearchResult>;
     getItem(uniqueName: string): Promise<CodexItemDetail>;
     lookup(uniqueNames: string[]): Promise<MetadataLookup>;
+    /** When the stored data was downloaded; null when there is none. */
+    fetchedAt(): Promise<string | null>;
+    listCategory(category: string): Promise<GameItem[]>;
+    listMasterable(): Promise<GameItemSummaryRow[]>;
+    /** Parsed reference tables; empty when not downloaded yet. */
+    reference(): Promise<GameReference>;
 }
 
 export function createGameDataService(deps: GameDataServiceDeps): GameDataService {
     const { items, settings, source } = deps;
     const now = deps.now ?? (() => new Date());
     let job: Promise<void> | null = null;
+    let referenceCache: Promise<GameReference> | null = null;
+
+    async function loadReference(): Promise<GameReference> {
+        const read = async (key: string) => {
+            const text = await items.getReference(key);
+            if (text === null) return null;
+            try {
+                return JSON.parse(text) as unknown;
+            } catch {
+                return null;
+            }
+        };
+        const [solNodes, syndicates] = await Promise.all([read("solNodes"), read("syndicatesData")]);
+        if (solNodes === null && syndicates === null) return EMPTY_REFERENCE;
+        return { solNodes: parseSolNodes(solNodes), syndicates: parseSyndicateNames(syndicates) };
+    }
+
+    function reference(): Promise<GameReference> {
+        referenceCache ??= loadReference().catch((error: unknown) => {
+            referenceCache = null;
+            throw error;
+        });
+        return referenceCache;
+    }
 
     const loadDataset = () => settings.get(DATASET_KEY, datasetSchema);
     const loadAttempt = () => settings.get(ATTEMPT_KEY, attemptSchema);
@@ -88,7 +130,11 @@ export function createGameDataService(deps: GameDataServiceDeps): GameDataServic
                 );
             }
 
-            await items.replaceAll(imported.rows);
+            await items.replaceAll(
+                imported.rows,
+                dataset.reference.files.map(({ file, data }) => ({ key: file, data: JSON.stringify(data) }))
+            );
+            referenceCache = null;
             await settings.set(DATASET_KEY, {
                 fetchedAt: now().toISOString(),
                 sourceRef: dataset.ref,
@@ -96,6 +142,8 @@ export function createGameDataService(deps: GameDataServiceDeps): GameDataServic
                 itemCount: imported.rows.length,
                 skipped: imported.skipped,
                 files: imported.files,
+                referenceRef: dataset.reference.files.length > 0 ? dataset.reference.ref : null,
+                referenceUpdatedAt: dataset.reference.files.length > 0 ? dataset.reference.updatedAt : null,
             } satisfies DatasetInfo);
             await settings.set(ATTEMPT_KEY, { at: startedAt.toISOString(), error: null });
         } catch (error) {
@@ -123,6 +171,7 @@ export function createGameDataService(deps: GameDataServiceDeps): GameDataServic
             fetchedAt: dataset?.fetchedAt ?? null,
             sourceRef: dataset?.sourceRef ?? null,
             sourceUpdatedAt: dataset?.sourceUpdatedAt ?? null,
+            referenceRef: dataset?.referenceRef ?? null,
             stale: dataset ? now().getTime() - Date.parse(dataset.fetchedAt) > STALE_AFTER_MS : false,
             refreshing: job !== null,
             lastError: attempt?.error ?? null,
@@ -182,11 +231,25 @@ export function createGameDataService(deps: GameDataServiceDeps): GameDataServic
         },
 
         async lookup(uniqueNames) {
-            const [summaries, dataset] = await Promise.all([items.getSummaries(uniqueNames), loadDataset()]);
+            const [summaries, dataset, tables] = await Promise.all([
+                items.getSummaries(uniqueNames),
+                loadDataset(),
+                reference(),
+            ]);
             return {
                 metadata: new Map(summaries.map((summary) => [summary.uniqueName, summary])),
+                syndicates: tables.syndicates,
                 fetchedAt: dataset?.fetchedAt ?? null,
             };
         },
+
+        async fetchedAt() {
+            if ((await items.count()) === 0) return null;
+            return (await loadDataset())?.fetchedAt ?? null;
+        },
+
+        listCategory: (category) => items.listCategory(category),
+        listMasterable: () => items.listMasterable(),
+        reference,
     };
 }

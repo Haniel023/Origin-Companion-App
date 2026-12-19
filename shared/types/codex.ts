@@ -16,6 +16,8 @@ export interface GameDataStatus {
     sourceRef: string | null;
     /** When the upstream data last changed, if known. */
     sourceUpdatedAt: string | null;
+    /** worldstate-data commit for the reference tables; null when they are not stored yet. */
+    referenceRef: string | null;
     /** True when the local copy is older than a week. */
     stale: boolean;
     refreshing: boolean;

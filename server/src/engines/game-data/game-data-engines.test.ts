@@ -122,6 +122,20 @@ describe("enrichProfile", () => {
         expect(kubrow?.nameSource).toBe("identifier");
         expect(enriched.masteryXp.itemCount).toBe(profile.masteryXp.itemCount);
     });
+
+    it("names unverified syndicates from reference data and keeps curated names", () => {
+        const profile = normalizeProfile(buildSampleProfile() as unknown as RawProfile);
+        const names = new Map([
+            ["RadioLegion3Syndicate", "Nightwave (sample)"],
+            ["CetusSyndicate", "Should not replace"],
+        ]);
+
+        const { profile: enriched } = enrichProfile(profile, new Map(), names);
+        const byTag = new Map(enriched.syndicates.entries.map((entry) => [entry.tag, entry]));
+
+        expect(byTag.get("RadioLegion3Syndicate")).toMatchObject({ name: "Nightwave (sample)", nameVerified: true });
+        expect(byTag.get("CetusSyndicate")).toMatchObject({ name: "Ostrons", nameVerified: true });
+    });
 });
 
 describe("disambiguation details", () => {

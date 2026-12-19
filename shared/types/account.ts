@@ -127,10 +127,19 @@ export interface MissionTierSummary {
     recordedTags: number;
 }
 
+export interface MissionRecord {
+    /** Raw mission tag, e.g. "SolNode27" or "EarthToVenusJunction". */
+    tag: string;
+    /** Raw `Tier` value; null for entries without one. */
+    tier: number | null;
+    /** Completion count; null when the profile omits it. */
+    completes: number | null;
+}
+
 export interface ProfileSyndicate {
     tag: string;
     name: string;
-    /** True when the name comes from a curated mapping rather than the raw tag. */
+    /** True when the name comes from a curated mapping or game reference data rather than the raw tag. */
     nameVerified: boolean;
     standing: number | null;
     /** Raw rank value; negative values mean opposed ranks. */
@@ -174,6 +183,8 @@ export interface NormalizedProfile {
         available: boolean;
         tiers: MissionTierSummary[];
         junctionsCompleted: number;
+        /** One entry per tag and tier, sorted by tier then tag. */
+        entries: MissionRecord[];
     };
     syndicates: { available: boolean; entries: ProfileSyndicate[] };
     intrinsics: { available: boolean; entries: ProfileIntrinsic[] };

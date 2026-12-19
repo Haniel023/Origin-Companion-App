@@ -87,7 +87,8 @@ function DisconnectAccountButton() {
           <DialogDescription>
             This deletes the account and every stored profile snapshot from this
             computer. Your Warframe account itself is not affected, and you can
-            connect again later.
+            connect again later. Progress you marked by hand is kept; clear it
+            separately under "Stored on this device".
           </DialogDescription>
         </DialogHeader>
 

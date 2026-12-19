@@ -135,7 +135,7 @@ export function MissionsSection({ missions }: Pick<NormalizedProfile, "missions"
     <Section
       icon={MapIcon}
       title="Mission records"
-      description="Mission tags with completions in your profile. Mapping them to Star Chart nodes arrives in Phase 4."
+      description="Mission tags with completions in your profile. The Star Chart page maps them to nodes."
     >
       {!missions.available ? (
         <NotInProfile />
@@ -158,7 +158,10 @@ export function MissionsSection({ missions }: Pick<NormalizedProfile, "missions"
           </dl>
           <p className="text-xs leading-relaxed text-muted-foreground">
             Tier 1 records are believed to be Steel Path completions, but this is not
-            verified yet. A mission missing from the profile is unknown, not incomplete.
+            verified yet. A mission missing from the profile is unknown, not incomplete.{" "}
+            <Link to="/star-chart" className="text-cyan hover:underline">
+              Open the Star Chart
+            </Link>
           </p>
         </>
       )}

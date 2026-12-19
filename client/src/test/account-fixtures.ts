@@ -101,6 +101,13 @@ export const PROFILE: NormalizedProfile = {
       { tier: 1, recordedTags: 1, completedTags: 1 },
     ],
     junctionsCompleted: 1,
+    entries: [
+      { tag: "EarthToVenusJunction", tier: null, completes: 1 },
+      { tag: "SolNode27", tier: null, completes: 3 },
+      { tag: "SolNode63", tier: null, completes: 1 },
+      { tag: "SolNode85", tier: null, completes: 0 },
+      { tag: "SolNode27", tier: 1, completes: 2 },
+    ],
   },
   syndicates: {
     available: true,

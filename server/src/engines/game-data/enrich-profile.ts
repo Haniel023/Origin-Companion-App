@@ -13,15 +13,27 @@ export interface ItemMetadata {
 
 /**
  * Replaces identifier-derived names and families with official metadata
- * where an item is known. Unknown items keep their inferred values and stay
- * marked as such. Pure: the stored normalized profile is not changed.
+ * where an item is known, and raw syndicate tags with reference names.
+ * Unknown entries keep their inferred values and stay marked as such.
+ * Pure: the stored normalized profile is not changed.
  */
 export function enrichProfile(
     profile: NormalizedProfile,
-    metadata: Map<string, ItemMetadata>
+    metadata: Map<string, ItemMetadata>,
+    syndicateNames: Map<string, string> = new Map()
 ): { profile: NormalizedProfile; matched: number } {
+    const syndicates = profile.syndicates.available
+        ? {
+              ...profile.syndicates,
+              entries: profile.syndicates.entries.map((entry) => {
+                  const name = entry.nameVerified ? undefined : syndicateNames.get(entry.tag);
+                  return name ? { ...entry, name, nameVerified: true } : entry;
+              }),
+          }
+        : profile.syndicates;
+
     if (!profile.masteryXp.available) {
-        return { profile, matched: 0 };
+        return { profile: { ...profile, syndicates }, matched: 0 };
     }
 
     let matched = 0;
@@ -41,5 +53,5 @@ export function enrichProfile(
         };
     });
 
-    return { profile: { ...profile, masteryXp: summarizeItems(items) }, matched };
+    return { profile: { ...profile, masteryXp: summarizeItems(items), syndicates }, matched };
 }

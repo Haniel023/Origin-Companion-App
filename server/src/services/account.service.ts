@@ -500,10 +500,10 @@ export function createAccountService(deps: AccountServiceDeps): AccountService {
             const totalItems = normalized.masteryXp.itemCount;
             let metadata: ProfileView["metadata"] = { available: false, matchedItems: 0, totalItems, fetchedAt: null };
 
-            if (deps.metadata && normalized.masteryXp.available) {
+            if (deps.metadata) {
                 const lookup = await deps.metadata.lookup(normalized.masteryXp.items.map((item) => item.itemType));
                 if (lookup.fetchedAt !== null) {
-                    const enriched = enrichProfile(normalized, lookup.metadata);
+                    const enriched = enrichProfile(normalized, lookup.metadata, lookup.syndicates);
                     normalized = enriched.profile;
                     metadata = { available: true, matchedItems: enriched.matched, totalItems, fetchedAt: lookup.fetchedAt };
                 }

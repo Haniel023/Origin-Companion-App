@@ -25,6 +25,7 @@ import { ConnectedAccountSettings, SyncPreferencesForm } from "@/features/accoun
 import { ConnectAccountPanel } from "@/features/account/ConnectAccountPanel";
 import { syncBadge } from "@/features/account/sync-status";
 import { useAccountState } from "@/features/account/use-account";
+import { ClearManualProgressButton } from "@/features/progression/ClearManualProgress";
 import { getNavItem } from "@/layouts/navigation";
 
 export default function SettingsPage() {
@@ -95,14 +96,17 @@ export default function SettingsPage() {
             </p>
             <p>
               <span className="text-foreground">In the local server database:</span>{" "}
-              the connected account, up to 20 profile snapshots, sync settings and
-              the live-lookup request history. Disconnecting deletes the account and
-              its snapshots.
+              the connected account, up to 20 profile snapshots, sync settings,
+              the live-lookup request history, downloaded game data and progress
+              you marked by hand. Disconnecting deletes the account and its
+              snapshots; manual progress stays until you clear it.
             </p>
             <p>
               <span className="text-foreground">Sent to Warframe:</span> only your
-              account ID, when a live lookup runs.
+              account ID, when a live lookup runs. Game data is downloaded from
+              GitHub without sending anything about you.
             </p>
+            <ClearManualProgressButton />
           </CardContent>
         </Card>
 

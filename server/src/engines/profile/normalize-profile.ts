@@ -18,7 +18,7 @@ import {
 } from "./identifiers.js";
 
 /** Bump when the normalized output changes; stored snapshots are re-normalized on read. */
-export const NORMALIZER_VERSION = 2;
+export const NORMALIZER_VERSION = 3;
 
 const TOP_ITEM_COUNT = 12;
 const FAMILY_ORDER: ItemFamily[] = ["warframe", "weapon", "companion", "archwing", "necramech", "other"];
@@ -132,7 +132,7 @@ function normalizeMissions(missions: unknown, warnings: string[]): NormalizedPro
         if (missions !== undefined) {
             warnings.push("Mission data had an unexpected shape and was ignored.");
         }
-        return { available: false, tiers: [], junctionsCompleted: 0 };
+        return { available: false, tiers: [], junctionsCompleted: 0, entries: [] };
     }
 
     if (parsed.skipped > 0) {
@@ -168,7 +168,11 @@ function normalizeMissions(missions: unknown, warnings: string[]): NormalizedPro
         ? [...baseTier].filter(([tag, count]) => /Junction$/.test(tag) && count !== null && count > 0).length
         : 0;
 
-    return { available: true, tiers, junctionsCompleted };
+    const entries = [...byTier]
+        .flatMap(([tier, tags]) => [...tags].map(([tag, completes]) => ({ tag, tier, completes })))
+        .sort((a, b) => (a.tier ?? -1) - (b.tier ?? -1) || a.tag.localeCompare(b.tag));
+
+    return { available: true, tiers, junctionsCompleted, entries };
 }
 
 function normalizeSyndicates(affiliations: unknown, warnings: string[]): NormalizedProfile["syndicates"] {

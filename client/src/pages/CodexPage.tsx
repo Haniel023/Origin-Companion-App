@@ -2,6 +2,7 @@ import { useId, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ArrowLeft, BookOpen, Search } from "lucide-react";
 
+import { NativeSelect } from "@/components/common/NativeSelect";
 import { PageHeader } from "@/components/common/PageHeader";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { EmptyState } from "@/components/feedback/EmptyState";
@@ -115,11 +116,11 @@ function CodexBrowser({ categories, footer }: CodexBrowserProps) {
           <label htmlFor={categoryId} className="sr-only">
             Category
           </label>
-          <select
+          <NativeSelect
             id={categoryId}
             value={category ?? ""}
             onChange={(event) => update({ category: event.target.value, page: null })}
-            className="h-9 w-full rounded-md border border-input bg-input/30 px-3 text-sm [color-scheme:dark] outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            className="w-full"
           >
             <option value="">All categories</option>
             {categories.map((entry) => (
@@ -127,7 +128,7 @@ function CodexBrowser({ categories, footer }: CodexBrowserProps) {
                 {categoryLabel(entry.category)} ({formatNumber(entry.count)})
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </div>
 
         <p aria-live="polite" className="text-xs text-muted-foreground">

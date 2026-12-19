@@ -34,11 +34,23 @@ export interface SearchOptions {
     offset: number;
 }
 
+export interface GameReferenceRow {
+    key: string;
+    /** JSON text. */
+    data: string;
+}
+
 export interface GameItemRepository {
     count(): Promise<number>;
     categoryCounts(): Promise<Array<{ category: string; count: number }>>;
-    /** Replaces the whole dataset in one transaction. */
-    replaceAll(rows: GameItemRow[]): Promise<void>;
+    /** Replaces the whole dataset, reference tables included, in one transaction. */
+    replaceAll(rows: GameItemRow[], references?: GameReferenceRow[]): Promise<void>;
+    /** Every entry of one category, with full data (small categories only). */
+    listCategory(category: string): Promise<GameItem[]>;
+    /** Masterable entries, without their full data. */
+    listMasterable(): Promise<GameItemSummaryRow[]>;
+    /** Reference table JSON text, or null when not stored. */
+    getReference(key: string): Promise<string | null>;
     get(uniqueName: string): Promise<GameItem | null>;
     getMany(uniqueNames: string[]): Promise<GameItem[]>;
     getSummaries(uniqueNames: string[]): Promise<GameItemSummaryRow[]>;
@@ -70,16 +82,37 @@ export function createGameItemRepository(client: DatabaseClient = db): GameItemR
             return groups.map((group) => ({ category: group.category, count: group._count._all }));
         },
 
-        async replaceAll(rows) {
+        async replaceAll(rows, references = []) {
             await client.$transaction(
                 async (tx) => {
                     await tx.gameItem.deleteMany();
                     for (const chunk of chunks(rows, INSERT_CHUNK)) {
                         await tx.gameItem.createMany({ data: chunk });
                     }
+                    await tx.gameReference.deleteMany();
+                    if (references.length > 0) {
+                        await tx.gameReference.createMany({ data: references });
+                    }
                 },
                 { timeout: 120_000, maxWait: 10_000 }
             );
+        },
+
+        listCategory(category) {
+            return client.gameItem.findMany({ where: { category }, orderBy: [{ nameLower: "asc" }, { uniqueName: "asc" }] });
+        },
+
+        listMasterable() {
+            return client.gameItem.findMany({
+                where: { masterable: true },
+                select: SUMMARY_SELECT,
+                orderBy: [{ category: "asc" }, { name: "asc" }, { uniqueName: "asc" }],
+            });
+        },
+
+        async getReference(key) {
+            const row = await client.gameReference.findUnique({ where: { key } });
+            return row?.data ?? null;
         },
 
         get(uniqueName) {

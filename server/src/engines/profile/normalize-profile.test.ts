@@ -77,6 +77,13 @@ describe("normalizeProfile", () => {
             { tier: 1, recordedTags: 1, completedTags: 1 },
         ]);
         expect(missions.junctionsCompleted).toBe(1);
+        expect(missions.entries).toEqual([
+            { tag: "EarthToVenusJunction", tier: null, completes: 1 },
+            { tag: "SolNode27", tier: null, completes: 3 },
+            { tag: "SolNode63", tier: null, completes: 1 },
+            { tag: "SolNode85", tier: null, completes: 0 },
+            { tag: "SolNode27", tier: 1, completes: 2 },
+        ]);
     });
 
     it("names known syndicates and keeps unknown tags readable but unverified", () => {
