@@ -1,4 +1,4 @@
-import type { AccountState, NormalizedProfile, ProfileView, SnapshotSummary } from "@origin-companion/shared";
+import type { AccountState, NormalizedProfile, ProfileItemXp, ProfileView, SnapshotSummary } from "@origin-companion/shared";
 
 /** Synthetic account data for tests; no real identifiers. */
 export const PREFERENCES = { syncOnLaunch: true, cooldownMinutes: 120 };
@@ -53,6 +53,25 @@ export function connectedState(overrides: Partial<AccountState["sync"]> = {}): A
   };
 }
 
+const TOP_ITEMS: ProfileItemXp[] = [
+  {
+    itemType: "/Lotus/Powersuits/Cowgirl/MesaPrime",
+    name: "Mesa Prime",
+    nameSource: "identifier",
+    family: "warframe",
+    maxRank: null,
+    xp: 1_600_000,
+  },
+  {
+    itemType: "/Lotus/Weapons/Tenno/Rifle/StartingRifle",
+    name: "Starting Rifle",
+    nameSource: "identifier",
+    family: "weapon",
+    maxRank: null,
+    xp: 900_000,
+  },
+];
+
 export const PROFILE: NormalizedProfile = {
   displayName: "SampleTenno",
   masteryRank: 12,
@@ -72,10 +91,8 @@ export const PROFILE: NormalizedProfile = {
       { family: "warframe", count: 1, totalXp: 1_600_000 },
       { family: "weapon", count: 1, totalXp: 900_000 },
     ],
-    topItems: [
-      { itemType: "/Lotus/Powersuits/Cowgirl/MesaPrime", name: "Mesa Prime", family: "warframe", xp: 1_600_000 },
-      { itemType: "/Lotus/Weapons/Tenno/Rifle/StartingRifle", name: "Starting Rifle", family: "weapon", xp: 900_000 },
-    ],
+    topItems: TOP_ITEMS,
+    items: TOP_ITEMS,
   },
   missions: {
     available: true,
@@ -99,4 +116,6 @@ export const PROFILE: NormalizedProfile = {
   warnings: [],
 };
 
-export const PROFILE_VIEW: ProfileView = { profile: PROFILE, snapshot: SNAPSHOT, stale: false };
+export const NO_METADATA: ProfileView["metadata"] = { available: false, matchedItems: 0, totalItems: 2, fetchedAt: null };
+
+export const PROFILE_VIEW: ProfileView = { profile: PROFILE, snapshot: SNAPSHOT, stale: false, metadata: NO_METADATA };

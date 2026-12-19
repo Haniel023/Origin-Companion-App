@@ -30,3 +30,4 @@ export interface DatabaseHealthResponse {
 }
 
 export type * from "./types/account.js";
+export type * from "./types/codex.js";

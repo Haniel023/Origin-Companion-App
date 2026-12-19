@@ -7,13 +7,21 @@ import { parseProfileDocument } from "../integrations/warframe-profile/profile-d
 import { createRequestGuard } from "../integrations/warframe-profile/request-guard.js";
 import { createAppSettingRepository } from "../repositories/app-setting.repository.js";
 import { createProfileRepository } from "../repositories/profile.repository.js";
+import { createGameItemRepository } from "../repositories/game-item.repository.js";
 import { createAccountService } from "../services/account.service.js";
+import { createGameDataService } from "../services/game-data.service.js";
+import { fixtureDataset } from "../test/fixtures/wfcd.js";
 import { SAMPLE_ACCOUNT_ID, sampleProfileJson } from "../test/fixtures/profile.js";
 
 const settings = createAppSettingRepository(db);
 const fetchProfile = vi.fn(async () => parseProfileDocument(sampleProfileJson()));
 
 const app = createApp({
+    gameDataService: createGameDataService({
+        items: createGameItemRepository(db),
+        settings,
+        source: { fetchDataset: async () => fixtureDataset() },
+    }),
     accountService: createAccountService({
         profiles: createProfileRepository(db),
         settings,

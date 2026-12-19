@@ -1,6 +1,7 @@
 import { ACCOUNT_ID_PATTERN } from "./account-id.js";
 import { parseProfileDocument, ProfileDocumentError, type RawProfile } from "./profile-document.js";
 import { ProfileSourceError, type ProfileSource } from "./profile-source.js";
+import { BodyTooLargeError, isTimeoutError, readBodyLimited } from "../../utils/http-body.js";
 
 /**
  * Warframe's public profile viewing endpoint (PC / cross-save accounts).
@@ -28,48 +29,16 @@ export interface WarframeProfileSourceOptions {
 
 const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-/** Reads a response body as text, refusing anything larger than `maxBytes`. */
-async function readBodyLimited(response: Response, maxBytes: number): Promise<string> {
-    const declared = Number(response.headers.get("content-length"));
-    if (Number.isFinite(declared) && declared > maxBytes) {
-        await response.body?.cancel();
-        throw new ProfileSourceError("too_large", "The profile response is too large.");
-    }
-
-    if (!response.body) {
-        return "";
-    }
-
-    const reader = response.body.getReader();
-    const chunks: Uint8Array[] = [];
-    let total = 0;
-
-    for (;;) {
-        const { done, value } = await reader.read();
-        if (done) {
-            break;
-        }
-
-        total += value.byteLength;
-        if (total > maxBytes) {
-            await reader.cancel();
+/** Reads the body, converting an oversized response into a classified failure. */
+async function readBody(response: Response, maxBytes: number): Promise<string> {
+    try {
+        return await readBodyLimited(response, maxBytes);
+    } catch (error) {
+        if (error instanceof BodyTooLargeError) {
             throw new ProfileSourceError("too_large", "The profile response is too large.");
         }
-        chunks.push(value);
+        throw error;
     }
-
-    const bytes = new Uint8Array(total);
-    let offset = 0;
-    for (const chunk of chunks) {
-        bytes.set(chunk, offset);
-        offset += chunk.byteLength;
-    }
-
-    return new TextDecoder("utf-8").decode(bytes);
-}
-
-function isTimeout(error: unknown): boolean {
-    return error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
 }
 
 export function createWarframeProfileSource(
@@ -95,7 +64,7 @@ export function createWarframeProfileSource(
                 signal: AbortSignal.timeout(timeoutMs),
             });
         } catch (error) {
-            if (isTimeout(error)) {
+            if (isTimeoutError(error)) {
                 throw new ProfileSourceError("timeout", "Warframe's profile service did not respond in time.", true);
             }
             throw new ProfileSourceError("unavailable", "Warframe's profile service could not be reached.", true);
@@ -104,7 +73,7 @@ export function createWarframeProfileSource(
         if (response.status === 409) {
             // Community observation: 409 with a message means the account was not
             // found; an empty 409 means requests are being limited.
-            const body = (await readBodyLimited(response, 64 * 1024).catch(() => "")).trim();
+            const body = (await readBody(response, 64 * 1024).catch(() => "")).trim();
             throw body
                 ? new ProfileSourceError("not_found", "No public profile was found for that account ID.")
                 : new ProfileSourceError("throttled", "Warframe's profile service is limiting requests.");
@@ -124,7 +93,7 @@ export function createWarframeProfileSource(
             );
         }
 
-        const text = await readBodyLimited(response, maxBytes);
+        const text = await readBody(response, maxBytes);
 
         try {
             return parseProfileDocument(text);

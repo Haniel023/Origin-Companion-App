@@ -77,7 +77,7 @@ export default function ProfilePage() {
   }
 
   const state = account.data;
-  const { profile, snapshot, stale } = profileView.data;
+  const { profile, snapshot, stale, metadata } = profileView.data;
   const badge = syncBadge(state);
 
   return (
@@ -106,7 +106,7 @@ export default function ProfilePage() {
       <AccountStats profile={profile} />
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <MasteryEvidenceSection masteryXp={profile.masteryXp} />
+        <MasteryEvidenceSection masteryXp={profile.masteryXp} metadata={metadata} />
         <div className="grid grid-cols-1 content-start gap-4">
           <MissionsSection missions={profile.missions} />
           <IntrinsicsSection intrinsics={profile.intrinsics} />

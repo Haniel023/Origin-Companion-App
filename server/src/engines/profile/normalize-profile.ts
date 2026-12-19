@@ -18,7 +18,7 @@ import {
 } from "./identifiers.js";
 
 /** Bump when the normalized output changes; stored snapshots are re-normalized on read. */
-export const NORMALIZER_VERSION = 1;
+export const NORMALIZER_VERSION = 2;
 
 const TOP_ITEM_COUNT = 12;
 const FAMILY_ORDER: ItemFamily[] = ["warframe", "weapon", "companion", "archwing", "necramech", "other"];
@@ -75,7 +75,7 @@ function normalizeMasteryXp(xpInfo: unknown, warnings: string[]): NormalizedProf
         if (xpInfo !== undefined) {
             warnings.push("Mastery XP data had an unexpected shape and was ignored.");
         }
-        return { available: false, itemCount: 0, totalXp: 0, families: [], topItems: [] };
+        return { available: false, itemCount: 0, totalXp: 0, families: [], topItems: [], items: [] };
     }
 
     if (parsed.skipped > 0) {
@@ -88,15 +88,26 @@ function normalizeMasteryXp(xpInfo: unknown, warnings: string[]): NormalizedProf
         xpByItem.set(ItemType, Math.max(xpByItem.get(ItemType) ?? 0, Math.max(0, XP)));
     }
 
-    const items: ProfileItemXp[] = [...xpByItem].map(([itemType, xp]) => ({
-        itemType,
-        name: humanizeIdentifier(itemType),
-        family: inferItemFamily(itemType),
-        xp,
-    }));
+    const items: ProfileItemXp[] = [...xpByItem]
+        .map(([itemType, xp]) => ({
+            itemType,
+            name: humanizeIdentifier(itemType),
+            nameSource: "identifier" as const,
+            family: inferItemFamily(itemType),
+            xp,
+            maxRank: null,
+        }))
+        .sort((a, b) => b.xp - a.xp || a.itemType.localeCompare(b.itemType));
+
+    return summarizeItems(items);
+}
+
+/** Builds the mastery XP summary from a full item list (also used after metadata enrichment). */
+export function summarizeItems(items: ProfileItemXp[]): NormalizedProfile["masteryXp"] {
+    const sorted = [...items].sort((a, b) => b.xp - a.xp || a.itemType.localeCompare(b.itemType));
 
     const families = FAMILY_ORDER.map((family) => {
-        const members = items.filter((item) => item.family === family);
+        const members = sorted.filter((item) => item.family === family);
         return {
             family,
             count: members.length,
@@ -104,16 +115,13 @@ function normalizeMasteryXp(xpInfo: unknown, warnings: string[]): NormalizedProf
         };
     }).filter((summary) => summary.count > 0);
 
-    const topItems = [...items]
-        .sort((a, b) => b.xp - a.xp || a.itemType.localeCompare(b.itemType))
-        .slice(0, TOP_ITEM_COUNT);
-
     return {
         available: true,
-        itemCount: items.length,
-        totalXp: items.reduce((sum, item) => sum + item.xp, 0),
+        itemCount: sorted.length,
+        totalXp: sorted.reduce((sum, item) => sum + item.xp, 0),
         families,
-        topItems,
+        topItems: sorted.slice(0, TOP_ITEM_COUNT),
+        items: sorted,
     };
 }
 

@@ -70,3 +70,35 @@ model ProfileSnapshot {
   @@index([profileId, capturedAt])
   @@map("profile_snapshots")
 }
+
+/// Shared game metadata (not player data), replaced as a whole on each refresh
+/// from WFCD warframe-items. `data` keeps the full source entry for details.
+model GameItem {
+  /// Internal identifier, e.g. "/Lotus/Powersuits/Excalibur/Excalibur" or "SolNode27".
+  uniqueName       String   @id
+  name             String
+  /// Lowercase name for case-insensitive search.
+  nameLower        String
+  category         String
+  type             String?
+  /// Short disambiguation shown with the name, e.g. "Max rank 3 · Beginner variant".
+  detail           String?
+  description      String?
+  masterable       Boolean
+  masteryReq       Int?
+  maxLevelCap      Int?
+  tradable         Boolean
+  isPrime          Boolean
+  vaulted          Boolean?
+  excludeFromCodex Boolean  @default(false)
+  wikiUrl          String?
+  releaseDate      String?
+  /// WFCD file the entry came from, e.g. "Warframes".
+  sourceFile       String
+  /// Full source entry as JSON text.
+  data             String
+
+  @@index([category])
+  @@index([nameLower])
+  @@map("game_items")
+}

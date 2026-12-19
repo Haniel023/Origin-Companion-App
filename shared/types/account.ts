@@ -1,3 +1,5 @@
+import type { NameSource, ProfileMetadataCoverage } from "./codex.js";
+
 /**
  * Account connection, synchronization and normalized profile data.
  *
@@ -101,10 +103,13 @@ export type ItemFamily =
 export interface ProfileItemXp {
     /** Internal identifier, e.g. "/Lotus/Powersuits/Excalibur/Excalibur". */
     itemType: string;
-    /** Provisional readable name derived from the identifier until game metadata is mapped. */
+    /** Official name from game metadata, or a readable fallback derived from the identifier. */
     name: string;
+    nameSource: NameSource;
     family: ItemFamily;
     xp: number;
+    /** Highest rank from game metadata (30 or 40); null when unknown. */
+    maxRank: number | null;
 }
 
 export interface ItemFamilySummary {
@@ -162,6 +167,8 @@ export interface NormalizedProfile {
         totalXp: number;
         families: ItemFamilySummary[];
         topItems: ProfileItemXp[];
+        /** Every item with recorded XP, highest XP first. */
+        items: ProfileItemXp[];
     };
     missions: {
         available: boolean;
@@ -178,6 +185,8 @@ export interface ProfileView {
     profile: NormalizedProfile;
     snapshot: SnapshotSummary;
     stale: boolean;
+    /** How much of the profile could be matched to local game metadata. */
+    metadata: ProfileMetadataCoverage;
 }
 
 export type ImportOutcome = "created" | "added" | "unchanged";

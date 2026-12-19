@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
-import type { NormalizedProfile, SnapshotSummary } from "@origin-companion/shared";
+import type { NormalizedProfile, ProfileMetadataCoverage, SnapshotSummary } from "@origin-companion/shared";
+import { Link } from "react-router";
 import {
   Boxes,
   EyeOff,
@@ -18,6 +19,7 @@ import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 import { formatDateTime, formatMasteryRank, formatNumber, formatXp } from "@/utils/format";
 import { sourceLabel } from "@/features/account/sync-status";
+import { codexItemPath } from "@/features/codex/codex-labels";
 import { FAMILY_LABELS, INTRINSIC_MAX_RANK, INTRINSIC_TREE_LABELS, tierLabel } from "./profile-labels";
 
 interface SectionProps {
@@ -51,7 +53,11 @@ function NotInProfile() {
   return <p className="text-muted-foreground">Not included in this profile data (unknown, not zero).</p>;
 }
 
-export function MasteryEvidenceSection({ masteryXp }: Pick<NormalizedProfile, "masteryXp">) {
+interface MasteryEvidenceProps extends Pick<NormalizedProfile, "masteryXp"> {
+  metadata: ProfileMetadataCoverage;
+}
+
+export function MasteryEvidenceSection({ masteryXp, metadata }: MasteryEvidenceProps) {
   const largest = Math.max(1, ...masteryXp.families.map((family) => family.count));
 
   return (
@@ -82,10 +88,19 @@ export function MasteryEvidenceSection({ masteryXp }: Pick<NormalizedProfile, "m
               {masteryXp.topItems.map((item) => (
                 <li key={item.itemType} className="flex items-center justify-between gap-3 px-3 py-2">
                   <span className="min-w-0">
-                    <span className="block truncate" title={item.itemType}>
-                      {item.name}
+                    {item.nameSource === "metadata" ? (
+                      <Link to={codexItemPath(item.itemType)} className="block truncate text-cyan hover:underline">
+                        {item.name}
+                      </Link>
+                    ) : (
+                      <span className="block truncate" title={item.itemType}>
+                        {item.name}
+                      </span>
+                    )}
+                    <span className="block text-xs text-muted-foreground">
+                      {FAMILY_LABELS[item.family]}
+                      {item.maxRank !== null ? ` · max rank ${item.maxRank}` : ""}
                     </span>
-                    <span className="block text-xs text-muted-foreground">{FAMILY_LABELS[item.family]}</span>
                   </span>
                   <span className="stat-value shrink-0 text-sm text-foreground">{formatXp(item.xp)} XP</span>
                 </li>
@@ -94,8 +109,20 @@ export function MasteryEvidenceSection({ masteryXp }: Pick<NormalizedProfile, "m
           </div>
 
           <p className="text-xs leading-relaxed text-muted-foreground">
-            Names and families are inferred from internal identifiers until game data
-            is added in Phase 3. Hover a name to see its identifier.
+            {metadata.available ? (
+              <>
+                Game data matched {formatNumber(metadata.matchedItems)} of {formatNumber(metadata.totalItems)} items;
+                matched names open in the Codex. Others are inferred from internal identifiers (hover to see it).
+              </>
+            ) : (
+              <>
+                Names and families are inferred from internal identifiers. Download game data in the{" "}
+                <Link to="/codex" className="text-cyan hover:underline">
+                  Codex
+                </Link>{" "}
+                for official names and max ranks.
+              </>
+            )}
           </p>
         </>
       )}

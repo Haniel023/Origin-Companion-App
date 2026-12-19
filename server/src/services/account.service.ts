@@ -14,6 +14,7 @@ import type {
 } from "@origin-companion/shared";
 import { z } from "zod";
 
+import { enrichProfile } from "../engines/game-data/enrich-profile.js";
 import { NORMALIZER_VERSION, normalizeProfile } from "../engines/profile/normalize-profile.js";
 import { maskAccountId, readAccountId } from "../integrations/warframe-profile/account-id.js";
 import {
@@ -25,6 +26,7 @@ import {
 import { ProfileSourceError, type ProfileSource } from "../integrations/warframe-profile/profile-source.js";
 import type { GuardDecision, RequestGuard } from "../integrations/warframe-profile/request-guard.js";
 import type { AppSettingRepository } from "../repositories/app-setting.repository.js";
+import type { MetadataLookup } from "./game-data.service.js";
 import type {
     NewSnapshot,
     PlayerProfile,
@@ -64,6 +66,8 @@ export interface AccountServiceDeps {
     /** Live profile source; null when live lookups are disabled. */
     source: ProfileSource | null;
     guard: RequestGuard;
+    /** Game metadata for official item names; optional so the account works without it. */
+    metadata?: { lookup(uniqueNames: string[]): Promise<MetadataLookup> };
     now?: () => Date;
 }
 
@@ -493,7 +497,19 @@ export function createAccountService(deps: AccountServiceDeps): AccountService {
                 await profiles.replaceNormalized(snapshot.id, JSON.stringify(normalized), NORMALIZER_VERSION);
             }
 
-            return { profile: normalized, snapshot: toSummary(snapshot), stale: isStale(profile, now()) };
+            const totalItems = normalized.masteryXp.itemCount;
+            let metadata: ProfileView["metadata"] = { available: false, matchedItems: 0, totalItems, fetchedAt: null };
+
+            if (deps.metadata && normalized.masteryXp.available) {
+                const lookup = await deps.metadata.lookup(normalized.masteryXp.items.map((item) => item.itemType));
+                if (lookup.fetchedAt !== null) {
+                    const enriched = enrichProfile(normalized, lookup.metadata);
+                    normalized = enriched.profile;
+                    metadata = { available: true, matchedItems: enriched.matched, totalItems, fetchedAt: lookup.fetchedAt };
+                }
+            }
+
+            return { profile: normalized, snapshot: toSummary(snapshot), stale: isStale(profile, now()), metadata };
         },
 
         async listSnapshots() {

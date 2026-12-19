@@ -154,6 +154,31 @@ describe("connected account", () => {
     expect(await screen.findByRole("heading", { name: "Snapshot history" })).toBeTruthy();
   });
 
+  it("links names matched by game data to the Codex", async () => {
+    const [mesa, rifle] = PROFILE_VIEW.profile.masteryXp.topItems;
+    const matched = { ...mesa!, name: "Mesa Prime", nameSource: "metadata" as const, maxRank: 30 };
+    const items = [matched, rifle!];
+    mockApi({
+      "GET /api/account": () => ok(connectedState()),
+      "GET /api/account/profile": () =>
+        ok({
+          ...PROFILE_VIEW,
+          profile: { ...PROFILE_VIEW.profile, masteryXp: { ...PROFILE_VIEW.profile.masteryXp, topItems: items, items } },
+          metadata: { available: true, matchedItems: 1, totalItems: 2, fetchedAt: "2026-12-18T00:00:00.000Z" },
+        }),
+      "GET /api/account/snapshots": () => ok([SNAPSHOT]),
+      "POST /api/account/sync": () =>
+        ok({ outcome: "cooldown", message: "Synced recently.", state: connectedState() }),
+    });
+    renderApp("/profile");
+
+    const link = await screen.findByRole("link", { name: "Mesa Prime" });
+    expect(link.getAttribute("href")).toBe("/codex?item=%2FLotus%2FPowersuits%2FCowgirl%2FMesaPrime");
+    expect(screen.getByText("Warframes · max rank 30")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Starting Rifle" })).toBeNull();
+    expect(screen.getByText(/Game data matched 1 of 2 items/)).toBeTruthy();
+  });
+
   it("disconnects after confirmation and returns to the connect form", async () => {
     let connected = true;
     const api = mockApi({

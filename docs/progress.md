@@ -237,9 +237,59 @@ Verification (2026-12-19):
 - The dev server applied the `account_sync` migration on start.
 - Smoke harness fix: it now scrolls instantly before clicking, because the app uses `scroll-behavior: smooth` and clicks were landing mid-scroll.
 
+## Phase 3 — Game knowledge (implemented 2026-12-19)
+
+### Data source
+
+- **WFCD warframe-items** (`github.com/WFCD/warframe-items`, MIT license), the community-maintained export of public game metadata and Digital Extremes' published drop tables.
+  - There is no single combined file (`All.json` returns 404), so 19 category files are downloaded in priority order: Warframes, Archwing, Primary, Secondary, Melee, Arch-Gun, Arch-Melee, SentinelWeapons, Sentinels, Pets, Mods, Arcanes, Resources, Relics, Quests, Gear, Node, Components, Misc.
+  - The download is pinned to the latest data commit (resolved through the GitHub commits API, falling back to `master`). The commit SHA and its date are stored and shown as freshness.
+  - Fixed hosts (`api.github.com`, `raw.githubusercontent.com`), redirects refused, 60s timeout and 25 MB limit per file, files fetched one at a time.
+- **Attribution** is shown on the Codex page and with every item: WFCD (MIT), Digital Extremes trademarks, and that drop chances come from the published drop tables and can change with game updates.
+- **Identifier match verified on real data:** WFCD `uniqueName` equals profile `ItemType` (for example the Mk1-Braton, Artax, Sunika Kubrow and Bonewidow paths), so profile items can be matched exactly rather than by name.
+- **Real import (2026-12-19, commit `08bc19d`):** 10,629 unique entries, 0 skipped, 0 duplicates; 9,956 visible in the Codex (WFCD marks the rest `excludeFromCodex`); about 23 MB stored in SQLite; import transaction about 0.3s.
+
+### What exists
+
+- **Storage:** Prisma model `GameItem` (migration `game_items`), keyed by `uniqueName`, with indexed `category` and lower-cased name. The full source record is kept as JSON for detail views. Shared game data is separate from player data.
+- **Refresh rules** (`services/game-data.service.ts`):
+  - Only on request (the Codex "Download/Update game data" button or `POST /api/codex/refresh`); nothing downloads automatically.
+  - Runs in the background; the status endpoint reports progress and the page polls every 2s while it runs.
+  - One attempt per hour after success, one per minute after failure (429 with `Retry-After` otherwise).
+  - The whole table is replaced in one transaction. A download with fewer than half the current entries is rejected and the previous data kept.
+  - Data older than 7 days is marked stale.
+- **Normalization** (`engines/game-data/`):
+  - Lenient per-record Zod validation; malformed records are skipped and counted; the first file wins on duplicate identifiers.
+  - Wiki links are kept only when they are `https://`.
+  - **Disambiguation:** 190 visible names are shared by several entries (beginner/intermediate mod variants, nodes named like Warframes, generic component names). Each entry gets a short `detail` label such as "Max rank 3 · Beginner variant", "Uranus node" or "For Excalibur", shown in results and on the item.
+  - Item detail: category stats (Warframe attributes; weapon damage, crit and status as percentages, disposition; mod polarity and drain; node mission type and faction), abilities, max-rank effects for mods and Arcanes (source text split on literal `\n` and repeated lines removed), drop locations sorted by chance (top 25 plus the total), components with their own drops, relic rewards rarest first with links, and "used in" links.
+  - Max rank: mods use `fusionLimit`, Arcanes their level count, masterable items `maxLevelCap` or 30 (52 items have 40).
+- **API** (`/api/codex`): `GET /status`, `POST /refresh` (202, rate-limited 5/min), `GET /search?q&category&limit(≤50)&offset` (exact, then prefix, then substring matches), `GET /item?id=` (404 for unknown or hidden entries).
+- **Profile enrichment:** when game data exists, the profile view swaps identifier-derived names for official names, takes item families from WFCD categories, adds max ranks, and reports coverage (`metadata: {available, matchedItems, totalItems, fetchedAt}`). Matched names link to their Codex entry; unmatched ones still show "inferred from identifier". `NORMALIZER_VERSION` is now 2 so older snapshots are rebuilt with the full item list.
+- **Client** (`pages/CodexPage.tsx`, `features/codex/`):
+  - Empty state explains the data and offers the download, with size and attribution.
+  - Search debounced by 250ms, category filter with counts, pagination; query, category, page and selected item live in the URL so entries can be linked and shared.
+  - Stale results are dimmed and marked busy while a new search runs.
+  - Two-column layout on desktop (sticky detail); on mobile the detail replaces the list with a "Back to results" button.
+  - Status panel: freshness, entry count, source update time, last error, and the update button with its cooldown.
+
+### Tests
+
+- Server, 143 tests (32 new): WFCD source (commit pinning and fallback, fixed URLs, redirects refused, size limit, timeout and failure mapping), row building (validation, duplicates, hidden entries, wiki URL filtering, family mapping, disambiguation labels), item detail (stats per category, effect line splitting, drops ordering, components, relic rewards, used-in), enrichment, the service against the SQLite test database (first import, cooldown, failure keeps data, shrink protection, stale flag, search ranking, hidden entries), and routes.
+- Client, 58 tests (6 new): Codex empty state and download, debounced search with category filter and variant labels, item detail with drops and source, failed lookup with retry, chance formatting, and profile names linking to the Codex when game data matched them.
+
+### Verification (2026-12-19)
+
+- `npm run typecheck`, `npm run lint -w client`, `npm run build` and `npm test` (201 tests) pass.
+- The dev server applied the `game_items` migration on start.
+- One real download from WFCD succeeded through `POST /api/codex/refresh`; spot checks: Serration lists its three variants with distinct labels, "Caliban" shows the Warframe and the Uranus node, Arcane Energize shows its effects on separate lines, Excalibur shows stats, four abilities and component drops, and a Lith relic shows six rewards with links. Unknown item → 404; a second refresh within the hour → 429.
+- `npm run smoke`: 98/98 passed with no console errors. New section 11 searches the real data, opens an item, and checks the mobile detail layout and 320px overflow; it never starts a download. The upcoming-page check now uses Mastery (Phase 4), since the Codex is implemented.
+- The synthetic smoke profile showed "Excalibur" matched by game data (official name, max rank 30, Codex link, "matched 1 of 1 items").
+
 ## Known gaps (scheduled)
 
 - The live profile lookup is untested against the real endpoint (see Phase 2). Console platforms are not supported.
-- Item names, families and syndicate names are provisional until game metadata (Phase 3).
+- Item names and families fall back to identifier inference when game data has not been downloaded or an item is not in WFCD. Syndicate names still come from a curated map.
+- WFCD relic reward rarity labels are shown as published; some refinements list rarities that do not match their chances.
 - Production hosting must serve `index.html` for client routes (history fallback) when deployment is designed.
 - TypeScript differs per workspace: client 6.0.3, server and shared 7.0.2. Align deliberately later.

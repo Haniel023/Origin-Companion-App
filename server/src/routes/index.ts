@@ -2,6 +2,7 @@ import { Router } from "express";
 
 import type { AppDependencies } from "../dependencies.js";
 import { createAccountRouter } from "./account.routes.js";
+import { createCodexRouter } from "./codex.routes.js";
 import healthRoutes from "./health.routes.js";
 
 export function createApiRouter(deps: AppDependencies): Router {
@@ -9,6 +10,7 @@ export function createApiRouter(deps: AppDependencies): Router {
 
     router.use("/health", healthRoutes);
     router.use("/account", createAccountRouter(deps.accountService));
+    router.use("/codex", createCodexRouter(deps.gameDataService));
 
     return router;
 }

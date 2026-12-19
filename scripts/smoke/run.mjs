@@ -10,7 +10,9 @@
 //
 // The account flow (section 10) imports a synthetic profile file and then
 // disconnects it. It runs only when no account is connected in the dev
-// database, and it never performs a live Warframe lookup.
+// database, and it never performs a live Warframe lookup. The Codex checks
+// (section 11) never start a game data download; with no data stored they
+// check the empty state only.
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -179,9 +181,9 @@ try {
     d = await evaluate(`({ h1: document.querySelector('main h1')?.textContent, header: document.querySelector('header p.font-display')?.textContent, group: document.querySelector('header p.section-label')?.textContent, current: document.querySelector('#app-sidebar a[aria-current=page]')?.textContent, title: document.title, mainLabel: document.getElementById('main-content').getAttribute('aria-label') })`);
     check(`Route ${path}: page, header, active nav and title agree`, d.h1 === label && d.header === label && d.group === group && d.current === label && d.title === `${label} · ORIGIN COMPANION` && d.mainLabel === label, JSON.stringify(d));
   }
-  await go("/codex");
+  await go("/mastery");
   d = await evaluate(`({ phase: document.querySelector('main [data-slot=card-title]')?.textContent, items: document.querySelectorAll('main ul li').length })`);
-  check("Upcoming module page states its planned phase and capabilities", /Phase 3/.test(d.phase) && d.items >= 3, JSON.stringify(d));
+  check("Upcoming module page states its planned phase and capabilities", /Phase 4/.test(d.phase) && d.items >= 3, JSON.stringify(d));
 
   await go("/");
   d = await evaluate(`({ heading: document.getElementById('connect-account-heading')?.textContent, badge: [...document.querySelectorAll('main [data-slot=badge]')].map(b => b.textContent), panels: [...document.querySelectorAll('main h3')].map(h => h.textContent) })`);
@@ -325,6 +327,38 @@ try {
     const back = await waitFor("!!document.querySelector('#account input[autocomplete=off]')", 5000);
     const accountAfter = await (await fetch(`${BASE}/api/account`)).json();
     check("Disconnect: local data deleted and the connect form returns", back && accountAfter?.data?.connected === false, JSON.stringify(accountAfter?.data?.connected));
+  }
+
+  // 11. Phase 3: Codex search and item detail (read-only).
+  await viewport(1280, 900);
+  const codexStatus = (await (await fetch(`${BASE}/api/codex/status`)).json())?.data;
+  await go("/codex");
+  if (!codexStatus?.available) {
+    await waitFor("!!document.querySelector('main h3')", 5000);
+    d = await evaluate("({ title: [...document.querySelectorAll('main h3')].map((h) => h.textContent), download: [...document.querySelectorAll('main button')].some((b) => /Download game data|Downloading/.test(b.textContent)) })");
+    check("Codex: empty state offers the game data download", d.download, JSON.stringify(d));
+  } else {
+    await waitFor("!!document.querySelector('main input[type=search]')", 5000);
+    await clickSel("main input[type=search]");
+    await send("Input.insertText", { text: "excalibur" });
+    const listed = await waitFor("/excalibur/i.test(document.querySelector('main ul[aria-label=Results][aria-busy=false] a span span')?.textContent || '')", 8000);
+    d = await evaluate("({ first: document.querySelector('main ul[aria-label=Results] a span span')?.textContent, url: location.search })");
+    check("Codex: search lists matches and keeps the term in the URL", listed && /excalibur/i.test(d.first ?? "") && /q=excalibur/.test(d.url), JSON.stringify(d));
+    await clickSel("main ul[aria-label=Results][aria-busy=false] a");
+    const opened = await waitFor("!!document.getElementById('codex-item-title')", 8000);
+    d = await evaluate("({ title: document.getElementById('codex-item-title')?.textContent, blocks: [...document.querySelectorAll('main article h3')].map((h) => h.textContent), source: /Source: WFCD/.test(document.querySelector('main article footer')?.textContent || '') })");
+    check("Codex: item detail shows sections and its source", opened && /excalibur/i.test(d.title ?? "") && d.blocks.length >= 1 && d.source, JSON.stringify(d));
+    await shot("1280-codex-item");
+
+    await viewport(375, 800);
+    await sleep(600); // let the sidebar width transition finish
+    d = await evaluate("({ overflow: document.documentElement.scrollWidth - innerWidth, back: [...document.querySelectorAll('main button')].some((b) => b.textContent.includes('Back to results')), listHidden: getComputedStyle(document.querySelector('main section[aria-label=\"Search the Codex\"]')).display === 'none' })");
+    check("Codex 375px: detail replaces the list, back button shown, no overflow", d.overflow <= 0 && d.back && d.listHidden, JSON.stringify(d));
+    await shot("375-codex-item");
+    await viewport(320, 640);
+    d = await evaluate("document.documentElement.scrollWidth - innerWidth");
+    check("Codex 320px: no horizontal overflow", d <= 0, `overflow=${d}px`);
+    await viewport(1280, 900);
   }
 } catch (err) {
   check("smoke script ran to completion", false, String((err && err.stack) || err));

@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { db } from "../config/database.js";
+import { NORMALIZER_VERSION } from "../engines/profile/normalize-profile.js";
 import { parseProfileDocument, type RawProfile } from "../integrations/warframe-profile/profile-document.js";
 import { ProfileSourceError, type ProfileSource } from "../integrations/warframe-profile/profile-source.js";
 import { createRequestGuard } from "../integrations/warframe-profile/request-guard.js";
@@ -284,7 +285,7 @@ describe("profile view, snapshots and disconnect", () => {
         const view = await service.getProfileView();
 
         expect(view.profile.masteryXp.itemCount).toBe(6);
-        expect((await db.profileSnapshot.findFirst())?.normalizerVersion).toBe(1);
+        expect((await db.profileSnapshot.findFirst())?.normalizerVersion).toBe(NORMALIZER_VERSION);
     });
 
     it("marks data older than a day as stale", async () => {

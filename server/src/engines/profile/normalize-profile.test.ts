@@ -39,9 +39,13 @@ describe("normalizeProfile", () => {
         expect(masteryXp.topItems[0]).toEqual({
             itemType: "/Lotus/Powersuits/Cowgirl/MesaPrime",
             name: "Mesa Prime",
+            nameSource: "identifier",
             family: "warframe",
             xp: 1_600_000,
+            maxRank: null,
         });
+        expect(masteryXp.items).toHaveLength(6);
+        expect(masteryXp.items.map((item) => item.xp)).toEqual([...masteryXp.items.map((item) => item.xp)].sort((a, b) => b - a));
     });
 
     it("keeps the highest XP for duplicate items and skips malformed entries with a warning", () => {

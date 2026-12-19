@@ -3,6 +3,7 @@ import { vi } from "vitest";
 export interface MockRequest {
   method: string;
   path: string;
+  query: URLSearchParams;
   body: string | null;
   headers: Headers;
 }
@@ -38,6 +39,7 @@ export function mockApi(handlers: Record<string, Handler> = {}) {
     const request: MockRequest = {
       method: (init.method ?? "GET").toUpperCase(),
       path: url.pathname,
+      query: url.searchParams,
       body: typeof init.body === "string" ? init.body : null,
       headers: new Headers(init.headers),
     };
