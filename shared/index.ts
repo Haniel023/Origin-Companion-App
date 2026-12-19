@@ -28,3 +28,5 @@ export interface DatabaseHealthResponse {
     latencyMs: number | null;
     timestamp: string;
 }
+
+export type * from "./types/account.js";

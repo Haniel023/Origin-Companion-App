@@ -161,7 +161,85 @@ Verification (2026-12-19):
 - `npm run smoke` against the dev server: 85/85 passed with no console errors or warnings.
 - Live probes returned the right answers: `/api/health` contract, JSON 404, and malformed JSON → 400 envelope.
 
+## Phase 2 — Account integration (implemented 2026-12-19)
+
+### Data source (researched, not documented by Digital Extremes)
+
+- **Live lookup:** `https://api.warframe.com/cdn/getProfileViewingData.php?playerId=<24 hex>` (PC / cross-save).
+  - The URL and response shape come from community tools (tenno-ledger, warframehub, a FrameHub gist).
+  - Console-specific hosts exist in community notes but are not supported.
+- **Observed shape:**
+  - `{ Results: [ { AccountId: {$oid}, DisplayName, PlayerLevel (Mastery Rank), LoadOutInventory: { XPInfo: [{ItemType, XP}] }, Missions: [{Tag, Completes, Tier?}], Affiliations: [{Tag, Standing, Title}], PlayerSkills: { LPS_*: rank, LPP_*: points } } ], Stats: { MissionsCompleted, TimePlayedSec, … } }`.
+  - `Stats` sits beside `Results`, not inside it.
+  - Loadout, equipment usage, quests and inventory were **not** present, so the UI says so rather than guessing.
+- **Risk:** community reports say frequent requests, especially with wrong IDs, can get the caller's IP temporarily blocked from logging in to the game. The design is conservative because of this:
+  - IDs are validated locally (both client and server) and never sent malformed.
+  - A persisted request guard (`integrations/warframe-profile/request-guard.ts`) allows at most 4 live requests per rolling hour, 60s apart, and pauses for 6 hours after a throttling answer (403/429/empty 409). Its history survives restarts and disconnects.
+  - A per-account sync cooldown (default 2 hours, configurable 1–24 hours) applies to manual and launch syncs. The attempt is recorded before the request, so failures count too.
+  - Fixed host, redirects refused, 15s timeout, 10 MB response limit, and one retry only for network/timeout/5xx failures.
+  - `PROFILE_LIVE_SYNC=disabled` turns live lookups off entirely, leaving import as the only way in.
+- **Verification gap:** the live lookup has **not** been exercised against the real endpoint. No real account ID was used, and the endpoint was deliberately not probed with fake IDs because of the block risk. The adapter is unit-tested against fixtures with every documented status code. The first real use should be one careful Connect with your own ID.
+
+### What exists
+
+- **Import fallback:** raw JSON, or a page saved from a browser (HTML-wrapped JSON, entity-decoded), up to 15 MB, sent as `text/plain` to `POST /api/account/import`.
+- **Normalization** (`engines/profile/normalize-profile.ts`) is deterministic, with each field validated on its own:
+  - Missing data stays `null`/unavailable, never zero. Malformed entries are skipped with a warning.
+  - Mastery XP is labelled historical, not ownership.
+  - Item names and families are inferred from identifier paths until Phase 3 game data.
+  - Syndicate names come from a curated map. Other tags are shown as "name from internal tag".
+  - Only `LPS_` keys are read as intrinsic ranks.
+  - Mission records are grouped by raw `Tier`. Tier 1 is believed to be Steel Path but is labelled unverified.
+- **Snapshots** (Prisma models `PlayerProfile` and `ProfileSnapshot`, migration `account_sync`):
+  - Raw and normalized JSON are kept locally.
+  - Identical content only advances `lastConfirmedAt`.
+  - The latest 20 are retained.
+  - Old normalizer output is rebuilt from raw on read (`NORMALIZER_VERSION`).
+  - A failed sync keeps the last good snapshot and marks data stale. Data is also stale when older than 24 hours.
+- **Concurrency:** account mutations are serialized, and concurrent syncs share one upstream request.
+- **API** (`/api/account`): `GET /`, `DELETE /`, `POST /connect`, `POST /import`, `POST /sync` (`{trigger: "launch" | "manual"}`), `GET /profile`, `GET /snapshots`, `GET|PUT /preferences`.
+  - Mutations are rate-limited (20/min).
+  - Responses only ever contain the masked account ID (`0123…4567`).
+  - `HttpError` can set `Retry-After`.
+- **Client** (`features/account`, `features/profile`):
+  - Overview offers both connect paths before an account exists. Afterwards it shows account stats, sync status and honest placeholders for later phases.
+  - Profile has a full dashboard: stats, mastery evidence, mission records, syndicates, intrinsics, snapshot history, the list of what public data lacks, and data notes.
+  - Settings has account details, sync status with a cooldown-aware "Sync now", update-from-file, disconnect with confirmation (deletes all local data), sync preferences, and an updated "Stored on this device" explanation.
+  - A launch sync is requested once per page load. The server applies the cooldown.
+- **Accounts connected by file import** are updated by importing newer files; they never trigger live requests. To switch to live sync, disconnect and connect with the account ID.
+
+### Tests
+
+- Server, 111 tests:
+  - Document parsing (JSON, BOM, HTML-wrapped, entity-encoded, invalid inputs).
+  - ID helpers.
+  - Normalizer (unknown versus zero, duplicates, malformed entries, tiers, junctions, syndicates, intrinsics, display-name glyphs).
+  - HTTP adapter (fixed URL, no malformed IDs sent, 409/403/429 mapping, retry once, timeout, size limits, unreadable bodies).
+  - Request guard (interval, hourly cap, persistence, pause).
+  - Account service against the SQLite test database (connect success and failure, throttling pause, conflicts, account mismatch, cooldown, changed and unchanged snapshots, failure keeps the last good data, concurrent dedupe, import-only accounts, retention pruning, re-normalization, staleness, disconnect, preferences).
+  - Routes (validation, text import, default trigger, delete, preference validation).
+- Client, 52 tests: a fetch-router mock drives the real app for:
+  - Local ID validation (nothing sent).
+  - Connecting with a normalized ID, and unknown values showing as "—".
+  - Server error messages.
+  - File import as text/plain.
+  - One launch sync, and none for imported accounts.
+  - Cooldown-disabled sync with stale warnings.
+  - The profile dashboard.
+  - Disconnect flow and saving preferences.
+
+### Verification (2026-12-19)
+
+- `npm run typecheck`, `npm run lint -w client`, `npm run build` and `npm test` (163 tests) pass.
+- `npm run smoke`: 94/94 passed with no console errors.
+  - New section 10 imports a synthetic profile through the real UI, checks Overview, Profile and Settings, checks for horizontal overflow at 320px while connected, then disconnects.
+  - It runs only when no account is connected and never performs a live lookup.
+- The dev server applied the `account_sync` migration on start.
+- Smoke harness fix: it now scrolls instantly before clicking, because the app uses `scroll-behavior: smooth` and clicks were landing mid-scroll.
+
 ## Known gaps (scheduled)
 
+- The live profile lookup is untested against the real endpoint (see Phase 2). Console platforms are not supported.
+- Item names, families and syndicate names are provisional until game metadata (Phase 3).
 - Production hosting must serve `index.html` for client routes (history fallback) when deployment is designed.
 - TypeScript differs per workspace: client 6.0.3, server and shared 7.0.2. Align deliberately later.

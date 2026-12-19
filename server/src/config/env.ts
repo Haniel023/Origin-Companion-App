@@ -19,6 +19,10 @@ const envSchema = z.object({
         .string()
         .startsWith("file:", "DATABASE_URL must be a SQLite file: URL")
         .default(DEFAULT_DATABASE_URL),
+
+    // Live account lookups against Warframe's public profile endpoint.
+    // "disabled" leaves profile file import as the only way to load data.
+    PROFILE_LIVE_SYNC: z.enum(["enabled", "disabled"]).default("enabled"),
 });
 
 export type Env = z.infer<typeof envSchema>;

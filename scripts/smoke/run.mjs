@@ -7,6 +7,12 @@
 // checks navigation, keyboard access, routes, error states and console
 // output, and saves screenshots to scripts/smoke/output (gitignored).
 // SMOKE_BASE overrides the app URL (default http://localhost:5173).
+//
+// The account flow (section 10) imports a synthetic profile file and then
+// disconnects it. It runs only when no account is connected in the dev
+// database, and it never performs a live Warframe lookup.
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { BASE, findBrowser, sleep, start } from "./harness.mjs";
@@ -243,6 +249,83 @@ try {
   b.ws.removeEventListener("message", failer);
   await send("Fetch.disable");
   consoleIssues.splice(before); // expected network errors from the simulated outage
+
+  // 10. Phase 2: account flow with a synthetic profile file (no live lookups).
+  await viewport(1280, 900);
+  const accountBefore = await (await fetch(`${BASE}/api/account`)).json();
+  if (accountBefore?.data?.connected) {
+    check("Account flow skipped: an account is already connected in this database", true);
+  } else {
+    const markButton = (text, scope = "main") => evaluate(`(() => {
+      const button = [...document.querySelectorAll(${JSON.stringify(scope + " button")})].find((b) => b.textContent.trim() === ${JSON.stringify(text)});
+      if (button) button.setAttribute("data-smoke", "target");
+      return !!button;
+    })()`);
+    const clickButton = async (text, scope) => {
+      await evaluate("document.querySelectorAll('[data-smoke]').forEach((e) => e.removeAttribute('data-smoke'))");
+      if (!(await markButton(text, scope))) throw new Error("button not found: " + text);
+      await clickSel("[data-smoke=target]");
+    };
+
+    await go("/");
+    await waitFor("!!document.querySelector('main input[autocomplete=off]')", 5000);
+    await clickSel("main input[autocomplete=off]");
+    await send("Input.insertText", { text: "12345" });
+    await clickButton("Connect account");
+    d = await evaluate(`document.querySelector('main input[autocomplete=off]').getAttribute('aria-invalid') + '|' + (document.querySelector('main form p.text-destructive')?.textContent || '')`);
+    check("Connect: malformed account ID rejected locally", d.startsWith("true|Account IDs have 24 characters"), d);
+
+    const profileFile = join(outDir, "smoke-profile.json");
+    writeFileSync(profileFile, JSON.stringify({
+      Results: [{
+        DisplayName: "SmokeTenno",
+        PlayerLevel: 14,
+        LoadOutInventory: { XPInfo: [{ ItemType: "/Lotus/Powersuits/Excalibur/Excalibur", XP: 900000 }] },
+        Missions: [{ Tag: "SolNode27", Completes: 2 }],
+        Affiliations: [{ Tag: "CetusSyndicate", Standing: 1000, Title: 1 }],
+        PlayerSkills: { LPS_PILOTING: 3 },
+      }],
+      Stats: { MissionsCompleted: 42 },
+    }));
+
+    await clickSel('main [role=tab][id$="trigger-import"]');
+    await waitFor("!!document.querySelector('main input[type=file]')", 3000);
+    await send("DOM.enable");
+    const fileInput = await send("Runtime.evaluate", { expression: "document.querySelector('main input[type=file]')" });
+    await send("DOM.setFileInputFiles", { files: [profileFile], objectId: fileInput.result.objectId });
+    await clickButton("Import profile");
+    const connected = await waitFor("/Welcome back, SmokeTenno/.test(document.querySelector('main')?.textContent || '')", 8000);
+    check("Import: synthetic profile file connects the account", connected);
+    d = await evaluate("[...document.querySelectorAll('main .stat-value')].map((e) => e.textContent)");
+    check("Overview: stats show known values, unknown values as —", d.includes("14") && d.includes("42") && d.includes("—"), JSON.stringify(d));
+    await shot("1280-overview-connected");
+
+    await go("/profile");
+    await waitFor("[...document.querySelectorAll('main h2')].some((h) => h.textContent === 'Snapshot history')", 5000);
+    d = await evaluate("[...document.querySelectorAll('main h2')].map((h) => h.textContent)");
+    const expected = ["Mastery evidence", "Mission records", "Intrinsics", "Syndicates", "Snapshot history", "Not in public profile data"];
+    check("Profile: dashboard sections render", expected.every((h) => d.includes(h)), JSON.stringify(d));
+    await shot("1280-profile");
+
+    for (const path of ["/", "/profile", "/settings"]) {
+      await viewport(320, 640);
+      await go(path);
+      d = await evaluate("document.documentElement.scrollWidth - window.innerWidth");
+      check(`320px ${path} (connected): no horizontal overflow`, d <= 0, `overflow=${d}px`);
+    }
+    await shot("320-settings-connected");
+    await viewport(1280, 900);
+
+    await go("/settings");
+    d = await evaluate("document.getElementById('account')?.textContent || ''");
+    check("Settings: imported account has no ID and explains file updates", /Not in the imported file/.test(d) && /import a newer file/i.test(d), d.slice(0, 160));
+    await clickButton("Disconnect account…");
+    await waitFor("!!document.querySelector('[role=dialog]')", 3000);
+    await clickButton("Delete local data", "[role=dialog]");
+    const back = await waitFor("!!document.querySelector('#account input[autocomplete=off]')", 5000);
+    const accountAfter = await (await fetch(`${BASE}/api/account`)).json();
+    check("Disconnect: local data deleted and the connect form returns", back && accountAfter?.data?.connected === false, JSON.stringify(accountAfter?.data?.connected));
+  }
 } catch (err) {
   check("smoke script ran to completion", false, String((err && err.stack) || err));
 } finally {

@@ -51,6 +51,9 @@ export const errorHandler: ErrorRequestHandler = (error: unknown, req, res, next
         status = error.status;
         message = error.message;
         issues = error.issues.length > 0 ? error.issues : undefined;
+        if (error.retryAfterSeconds !== undefined) {
+            res.setHeader("Retry-After", String(Math.max(1, Math.ceil(error.retryAfterSeconds))));
+        }
     } else if (error instanceof ZodError) {
         status = 400;
         message = "Invalid request";

@@ -1,7 +1,14 @@
 import { Router } from "express";
+
+import type { AppDependencies } from "../dependencies.js";
+import { createAccountRouter } from "./account.routes.js";
 import healthRoutes from "./health.routes.js";
 
-const router = Router();
-router.use("/health", healthRoutes);
+export function createApiRouter(deps: AppDependencies): Router {
+    const router = Router();
 
-export default router;
+    router.use("/health", healthRoutes);
+    router.use("/account", createAccountRouter(deps.accountService));
+
+    return router;
+}

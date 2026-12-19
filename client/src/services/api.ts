@@ -81,15 +81,17 @@ function toApiError<T>({ status, body }: ApiResult<T>): ApiError {
   return new ApiError(body.message ?? `Request failed (HTTP ${status})`, status, body.errors ?? []);
 }
 
-/** GET returning `data`, or throwing an ApiError for any unsuccessful answer. */
-export async function apiGet<T>(path: string, init?: RequestInit): Promise<T> {
-  const result = await requestApi<T>(path, init);
-
+function unwrap<T>(result: ApiResult<T>): T {
   if (result.status >= 400 || !result.body.success || result.body.data === undefined) {
     throw toApiError(result);
   }
 
   return result.body.data;
+}
+
+/** GET returning `data`, or throwing an ApiError for any unsuccessful answer. */
+export async function apiGet<T>(path: string, init?: RequestInit): Promise<T> {
+  return unwrap(await requestApi<T>(path, init));
 }
 
 /** Sends JSON with the given method and returns `data`. */
@@ -106,11 +108,19 @@ export async function apiSend<T>(
     body: payload === undefined ? undefined : JSON.stringify(payload),
   });
 
-  if (result.status >= 400 || !result.body.success || result.body.data === undefined) {
-    throw toApiError(result);
-  }
+  return unwrap(result);
+}
 
-  return result.body.data;
+/** POSTs a plain-text body (for example the contents of a file) and returns `data`. */
+export async function apiSendText<T>(path: string, text: string, init?: RequestInit): Promise<T> {
+  const result = await requestApi<T>(path, {
+    ...init,
+    method: "POST",
+    headers: { "Content-Type": "text/plain;charset=utf-8", ...init?.headers },
+    body: text,
+  });
+
+  return unwrap(result);
 }
 
 export function getServerHealth(): Promise<HealthResponse> {

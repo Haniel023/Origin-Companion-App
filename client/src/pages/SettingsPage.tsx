@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import {
   HardDrive,
   Palette,
+  RefreshCw,
   UserRound,
   Wrench,
   type LucideIcon,
@@ -10,6 +11,8 @@ import {
 
 import { PageHeader } from "@/components/common/PageHeader";
 import { StatusBadge } from "@/components/common/StatusBadge";
+import { ErrorState } from "@/components/feedback/ErrorState";
+import { LoadingState } from "@/components/feedback/LoadingState";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -18,30 +21,59 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { ConnectedAccountSettings, SyncPreferencesForm } from "@/features/account/AccountSettings";
+import { ConnectAccountPanel } from "@/features/account/ConnectAccountPanel";
+import { syncBadge } from "@/features/account/sync-status";
+import { useAccountState } from "@/features/account/use-account";
 import { getNavItem } from "@/layouts/navigation";
 
 export default function SettingsPage() {
   const item = getNavItem("settings");
+  const account = useAccountState();
+  const state = account.data;
+  const badge = state ? syncBadge(state) : null;
 
   return (
     <div className="space-y-6 animate-fade-in-up">
       <PageHeader eyebrow="System" title="Settings" description={item.description} />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <Card id="account" className="sci-fi-panel">
+        <Card id="account" className="sci-fi-panel lg:row-span-2">
           <SettingsCardHeader
             icon={UserRound}
             title="Account"
-            badge={<StatusBadge status="neutral" label="Not connected" />}
-            description="Account setup arrives in Phase 2."
+            badge={badge && <StatusBadge status={badge.status} label={badge.label} />}
+            description="Origin Companion never asks for your password or session cookies."
           />
-          <CardContent className="space-y-2 text-sm leading-relaxed text-muted-foreground">
-            <p>
-              Planned options are an account ID lookup or importing a profile
-              export stored on your device. Origin Companion will never ask for
-              your password or session cookies.
-            </p>
-            <p>Refresh cooldown and sync settings will appear here too.</p>
+          <CardContent>
+            {account.isPending ? (
+              <LoadingState title="Loading account" />
+            ) : account.isError ? (
+              <ErrorState
+                title="Couldn't load your account"
+                description={account.error.message}
+                onRetry={() => void account.refetch()}
+              />
+            ) : account.data.connected ? (
+              <ConnectedAccountSettings state={account.data} />
+            ) : (
+              <ConnectAccountPanel />
+            )}
+          </CardContent>
+        </Card>
+
+        <Card className="sci-fi-panel">
+          <SettingsCardHeader
+            icon={RefreshCw}
+            title="Sync"
+            description="When Origin Companion refreshes your profile data."
+          />
+          <CardContent>
+            {state ? (
+              <SyncPreferencesForm preferences={state.preferences} />
+            ) : (
+              <p className="text-sm text-muted-foreground">Available once the server responds.</p>
+            )}
           </CardContent>
         </Card>
 
@@ -49,18 +81,28 @@ export default function SettingsPage() {
           <SettingsCardHeader
             icon={HardDrive}
             title="Stored on this device"
-            description="What Origin Companion keeps in this browser."
+            description="Nothing leaves your computer except live profile lookups."
           />
           <CardContent className="space-y-2 text-sm leading-relaxed text-muted-foreground">
             <p>
-              Only one interface preference: whether the sidebar is collapsed.
-              It is kept in local storage under{" "}
+              <span className="text-foreground">In this browser:</span> one
+              interface preference (whether the sidebar is collapsed), in local
+              storage under{" "}
               <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground">
                 origin-companion:ui
               </code>
               .
             </p>
-            <p>No account or personal data is stored yet.</p>
+            <p>
+              <span className="text-foreground">In the local server database:</span>{" "}
+              the connected account, up to 20 profile snapshots, sync settings and
+              the live-lookup request history. Disconnecting deletes the account and
+              its snapshots.
+            </p>
+            <p>
+              <span className="text-foreground">Sent to Warframe:</span> only your
+              account ID, when a live lookup runs.
+            </p>
           </CardContent>
         </Card>
 

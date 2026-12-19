@@ -2,6 +2,7 @@ import { Suspense, useEffect, useRef } from "react";
 import { Outlet, ScrollRestoration, useLocation } from "react-router";
 
 import { LoadingState } from "@/components/feedback/LoadingState";
+import { useLaunchSync } from "@/features/account/use-launch-sync";
 import { useRouteMeta } from "@/hooks/use-route-meta";
 import { AppHeader } from "@/layouts/shell/AppHeader";
 import {
@@ -25,6 +26,8 @@ export function AppShell() {
   const { pathname } = useLocation();
   const meta = useRouteMeta();
   const title = meta?.title;
+
+  useLaunchSync();
 
   useEffect(() => {
     document.title = title ? `${title} · ${APP_NAME}` : APP_NAME;

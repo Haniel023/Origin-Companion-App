@@ -93,7 +93,7 @@ export async function start(chromePath, outDir, port = 9333) {
     const { data } = await send("Page.captureScreenshot", { format: "png" });
     writeFileSync(join(outDir, "shots", `${name}.png`), Buffer.from(data, "base64"));
   };
-  const centerOf = (selector) => evaluate(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return null; el.scrollIntoView({block:'nearest'}); const r = el.getBoundingClientRect(); return { x: r.left + r.width/2, y: r.top + r.height/2 }; })()`);
+  const centerOf = (selector) => evaluate(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return null; el.scrollIntoView({ block: 'center', behavior: 'instant' }); const r = el.getBoundingClientRect(); return { x: r.left + r.width/2, y: r.top + r.height/2 }; })()`);
   const hover = async (selector) => {
     const box = await centerOf(selector);
     if (!box) throw new Error("not found: " + selector);
