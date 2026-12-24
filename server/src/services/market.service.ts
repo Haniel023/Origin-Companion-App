@@ -43,7 +43,7 @@ export const MARKET_ATTRIBUTION =
     "Market data from warframe.market: current listings and closed orders its users report. Origin Companion is not affiliated with warframe.market or Digital Extremes.";
 
 const ITEMS_KEY = "market.items";
-const PREFERENCES_KEY = "market.preferences";
+export const MARKET_PREFERENCES_KEY = "market.preferences";
 export const ITEM_REFRESH_COOLDOWN_MS = 60 * 60_000;
 const ITEMS_STALE_MS = 7 * 24 * 60 * 60_000;
 export const ORDERS_TTL_MS = 5 * 60_000;
@@ -171,7 +171,7 @@ export function createMarketService(deps: MarketServiceDeps): MarketService {
         (await settings.get(ITEMS_KEY, itemsStateSchema)) ?? { fetchedAt: null, lastAttemptAt: null, lastError: null };
 
     async function getPreferences(): Promise<MarketPreferences> {
-        return (await settings.get(PREFERENCES_KEY, marketPreferencesSchema)) ?? DEFAULT_MARKET_PREFERENCES;
+        return (await settings.get(MARKET_PREFERENCES_KEY, marketPreferencesSchema)) ?? DEFAULT_MARKET_PREFERENCES;
     }
 
     async function cached<T>(cache: Map<string, Cached<T>>, key: string, ttl: number, load: () => Promise<T>) {
@@ -389,7 +389,7 @@ export function createMarketService(deps: MarketServiceDeps): MarketService {
 
         async updatePreferences(changes) {
             const next = marketPreferencesSchema.parse({ ...(await getPreferences()), ...changes });
-            await settings.set(PREFERENCES_KEY, next);
+            await settings.set(MARKET_PREFERENCES_KEY, next);
             return next;
         },
 

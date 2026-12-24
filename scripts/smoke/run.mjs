@@ -598,6 +598,21 @@ try {
     check("Codex: Excalibur shows build basics and inventory/crafting actions", guideShown && d.heading === "Build basics · Warframe" && d.mods >= 4 && d.track && d.craft, JSON.stringify(d));
     await shot("1280-codex-build-basics");
   }
+
+  // 18. Phase 10: backup card (read-only: nothing is downloaded or restored) and local-only protection.
+  await viewport(1280, 900);
+  await go("/settings");
+  await waitFor("[...document.querySelectorAll('main h2')].some((h) => h.textContent === 'Backup')", 8000);
+  d = await evaluate(`({
+    buttons: [...document.querySelectorAll('#backup button')].map((b) => b.textContent.trim()),
+    input: document.querySelector('#backup input[type=file]')?.getAttribute('accept'),
+    stale: /planned alongside/.test(document.querySelector('main')?.textContent || ''),
+  })`);
+  check("Settings: backup card offers download and restore", d.buttons.includes("Download backup") && d.buttons.includes("Restore from file…") && d.input === ".json,application/json" && !d.stale, JSON.stringify(d));
+  const backupHeaders = await fetch(`${BASE}/api/backup`).then((r) => ({ status: r.status, cache: r.headers.get("cache-control") }));
+  check("Backup export is never cached", backupHeaders.status === 200 && backupHeaders.cache === "no-store", JSON.stringify(backupHeaders));
+  const crossSite = await fetch(`${BASE}/api/backup/restore`, { method: "POST", headers: { "Content-Type": "text/plain", Origin: "https://evil.example" }, body: "{}" }).then((r) => r.status);
+  check("A restore sent by another site is refused before it is read", crossSite === 403, `status=${crossSite}`);
 } catch (err) {
   check("smoke script ran to completion", false, String((err && err.stack) || err));
 } finally {

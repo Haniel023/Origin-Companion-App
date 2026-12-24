@@ -6,12 +6,14 @@ import { createWorldStateSource } from "./integrations/warframestat/world-state-
 import { createWarframeProfileSource } from "./integrations/warframe-profile/warframe-profile-source.js";
 import { createWfcdItemsSource } from "./integrations/wfcd/wfcd-items-source.js";
 import { createAppSettingRepository } from "./repositories/app-setting.repository.js";
+import { createBackupRepository } from "./repositories/backup.repository.js";
 import { createGameItemRepository } from "./repositories/game-item.repository.js";
 import { createManualProgressRepository } from "./repositories/manual-progress.repository.js";
 import { createInventoryRepository } from "./repositories/inventory.repository.js";
 import { createMarketRepository } from "./repositories/market.repository.js";
 import { createProfileRepository } from "./repositories/profile.repository.js";
 import { createAccountService, type AccountService } from "./services/account.service.js";
+import { createBackupService, type BackupService } from "./services/backup.service.js";
 import { createGameDataService, type GameDataService } from "./services/game-data.service.js";
 import { createWorldStateService, type WorldStateService } from "./services/world-state.service.js";
 import { createInventoryService, type InventoryService } from "./services/inventory.service.js";
@@ -28,6 +30,7 @@ export interface AppDependencies {
     marketService: MarketService;
     worldStateService: WorldStateService;
     inventoryService: InventoryService;
+    backupService: BackupService;
 }
 
 export function createDefaultDependencies(): AppDependencies {
@@ -73,5 +76,6 @@ export function createDefaultDependencies(): AppDependencies {
             gameData: gameDataService,
             account: accountService,
         }),
+        backupService: createBackupService({ repository: createBackupRepository(db), settings }),
     };
 }

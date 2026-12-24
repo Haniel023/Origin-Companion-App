@@ -16,7 +16,7 @@ import type { AppSettingRepository } from "../repositories/app-setting.repositor
 import type { ManualProgressRepository } from "../repositories/manual-progress.repository.js";
 import type { ProgressionService } from "./progression.service.js";
 
-const PREFERENCES_KEY = "planner.preferences";
+export const PLANNER_PREFERENCES_KEY = "planner.preferences";
 
 export const DEFAULT_PLANNER_PREFERENCES: PlannerPreferences = { goals: [], hideSpoilers: true };
 
@@ -51,7 +51,7 @@ export function createPlannerService(deps: PlannerServiceDeps): PlannerService {
     const platinum = new Map(catalog.flatMap((def) => (def.platinum ? [[def.id, def.platinum] as const] : [])));
 
     async function getPreferences(): Promise<PlannerPreferences> {
-        return (await settings.get(PREFERENCES_KEY, plannerPreferencesSchema)) ?? DEFAULT_PLANNER_PREFERENCES;
+        return (await settings.get(PLANNER_PREFERENCES_KEY, plannerPreferencesSchema)) ?? DEFAULT_PLANNER_PREFERENCES;
     }
 
     async function getRoadmap(): Promise<RoadmapView> {
@@ -80,7 +80,7 @@ export function createPlannerService(deps: PlannerServiceDeps): PlannerService {
 
         async updatePreferences(changes) {
             const next = plannerPreferencesSchema.parse({ ...(await getPreferences()), ...changes });
-            await settings.set(PREFERENCES_KEY, next);
+            await settings.set(PLANNER_PREFERENCES_KEY, next);
             return next;
         },
 

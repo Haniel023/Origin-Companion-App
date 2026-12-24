@@ -6,12 +6,14 @@ import type { MarketSource } from "../integrations/warframe-market/market-source
 import type { WorldStateSource } from "../integrations/warframestat/world-state-source.js";
 import type { GameDataSource } from "../integrations/wfcd/wfcd-items-source.js";
 import { createAppSettingRepository } from "../repositories/app-setting.repository.js";
+import { createBackupRepository } from "../repositories/backup.repository.js";
 import { createGameItemRepository } from "../repositories/game-item.repository.js";
 import { createManualProgressRepository } from "../repositories/manual-progress.repository.js";
 import { createInventoryRepository } from "../repositories/inventory.repository.js";
 import { createMarketRepository } from "../repositories/market.repository.js";
 import { createProfileRepository } from "../repositories/profile.repository.js";
 import { createAccountService } from "../services/account.service.js";
+import { createBackupService } from "../services/backup.service.js";
 import { createGameDataService, type GameDataService } from "../services/game-data.service.js";
 import { createInventoryService } from "../services/inventory.service.js";
 import { createMarketService } from "../services/market.service.js";
@@ -77,5 +79,6 @@ export function createTestDependencies(options: TestDependencyOptions = {}): App
             gameData: gameDataService,
             account: accountService,
         }),
+        backupService: createBackupService({ repository: createBackupRepository(db), settings }),
     };
 }

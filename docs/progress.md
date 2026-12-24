@@ -650,7 +650,60 @@ Verification (2026-12-19):
 - Live game data: build guides for Excalibur, Braton, Strun, Lato and Skana list real mods and effects. Crafting plans for Excalibur, two Bratons and Forma were checked on a **copy** of the dev database, so nothing was added to your inventory or plan.
 - `npm run smoke`: 119/119 passed with no console errors and no live account requests. New section 17 (read-only) checks both tabs, 375px and 320px layouts and Excalibur's build basics and Codex actions. The old upcoming-page check was removed.
 
-## Known gaps (scheduled)
+## Phase 10 — Polish and deployment readiness (implemented 2026-12-24)
+
+Nothing was deployed or pushed. "Deployment" here means a local production build and the documented requirements for any public hosting.
+
+### Installable app (PWA)
+
+- `vite-plugin-pwa` 2.0.0 (dev dependency; supports Vite 8; no existing package versions changed in the lockfile).
+- **Manifest:** name, short name "Origin", standalone display, dark theme and background colours.
+- **Icons:** 192/512 px, a maskable 512 px icon and a 180 px Apple touch icon. They are rendered from `client/pwa-assets/*.svg` by `npm run icons` through a local headless Chrome; no new image dependency.
+- **Service worker** (production builds only; registered from code):
+  - precaches the built app: pages, scripts, styles, icons and Latin font subsets (72 files, about 1.2 MB);
+  - client routes fall back to `index.html`, except `/api`;
+  - **API answers are never cached**: they carry personal and time-sensitive data, and offline the app shows its existing "API offline" and error states;
+  - updates prompt "Reload" instead of reloading on their own, and are checked hourly.
+- `npm start` serves the production build on port 4173 (`vite preview`, proxying `/api`) and the compiled API. The server's `prestart` applies migrations.
+
+### Backups
+
+- `GET /api/backup` and `POST /api/backup/restore` (text body, 2 MB, rate-limited).
+  - A versioned JSON file of what you entered: manual progress, goals and spoiler setting, sync and market preferences, watchlist, inventory, crafting plan.
+  - No account ID, snapshots or downloaded data.
+  - A restore validates against the same rules as manual entry (statuses per kind, limits, no duplicates, strict fields) and replaces those kinds of data in one transaction. An invalid file changes nothing and its problems are listed.
+- Settings has a **Backup** card (download, restore with confirmation). It replaces the stale "Preferences" placeholder. The storage description now lists every table group and both browser keys.
+- `npm run db:backup -w server` takes a full SQLite copy with the online backup API into `server/prisma/backups/` (ignored by Git; keeps 10).
+
+### Security hardening and review
+
+- The full review is in [security-review.md](security-review.md); running and installing are in [deployment.md](deployment.md); there is a new `README.md`.
+- **Fixed:** web pages on other sites could send `text/plain` POSTs (profile import, backup restore) to the local API without a CORS preflight.
+  - The server now refuses writes whose `Origin` is not the app.
+  - It also answers only `Host: localhost/127.0.0.1/[::1]`, which blocks DNS rebinding.
+  - `PREVIEW_URL` (default `http://localhost:4173`) joins `CLIENT_URL` as an allowed origin.
+- The manual-progress status lists are now defined once (`MANUAL_STATUSES`) and shared by the API and the backup validation.
+
+### Tests
+
+- Server, 280 tests (7 new):
+  - backup: export without the account, round trip with replace semantics and preference reset, invalid files leaving data unchanged;
+  - local-only: host check, cross-site writes refused including `text/plain`, allowed origins, loopback expansion.
+- Client, 99 tests (5 new): backup download name, restore with confirmation and summary, refused restore with issues, size limit, file naming.
+- `npm run smoke` section 18 (read-only): backup card, `no-store` on the export, and a cross-site restore refused through the dev proxy.
+- New `npm run smoke:pwa` against a production build: manifest, icons, touch icon, service worker control, caches without `/api`, offline deep link with "API offline", recovery, and 375 px overflow.
+
+### Verification (2026-12-24)
+
+- `npm run typecheck`, `npm run lint -w client`, `npm run build` and `npm test` pass.
+- `npm run smoke`: 122/122 passed with no console errors and no live account requests.
+- `npm run smoke:pwa` against `vite preview`: 8/8 passed with no console errors.
+- The compiled server (`node server/dist/index.js`) was checked on a **copy** of the dev database:
+  - health worked;
+  - the backup export round-tripped through restore;
+  - a foreign `Host` and a foreign `Origin` were refused with 403.
+
+## Known gaps
 
 - World state is PC only and depends on WarframeStat.us, which can lag behind the game; Arbitrations are not available from it.
 - warframe.market's API terms and current rate limits could not be read automatically (see Phase 7). Closed-order history depends on the older v1 statistics endpoint.
@@ -660,5 +713,7 @@ Verification (2026-12-19):
 - Mastery ranks above 30 and the Steel Path tier mapping are unverified (see Phase 4); per-node mastery values are not in the game data, so total mastery is only shown as a lower bound.
 - WFCD relic reward rarity labels are shown as published; some refinements list rarities that do not match their chances.
 - Crafting plans cannot show what Warframe and weapon parts cost to build (not in WFCD), and build basics are general rules, not item-specific builds. The inventory is manual only.
-- Production hosting must serve `index.html` for client routes (history fallback) when deployment is designed.
+- Public hosting is not designed: it needs authentication, per-user isolation, HTTPS and the other items in [security-review.md](security-review.md). The local production build (`npm start`) handles client routes through `vite preview` and the service worker.
+- `npm audit` reports advisories in the Prisma CLI and the PWA build tooling (build and migration time only). The suggested fixes downgrade major versions and were not applied; see the security review.
+- Phones cannot install the app while the server listens on loopback only.
 - TypeScript differs per workspace: client 6.0.3, server and shared 7.0.2. Align deliberately later.

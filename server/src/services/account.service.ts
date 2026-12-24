@@ -58,7 +58,7 @@ export const syncPreferencesSchema = z.object({
     cooldownMinutes: z.number().int().min(COOLDOWN_LIMITS.min).max(COOLDOWN_LIMITS.max),
 });
 
-const PREFERENCES_KEY = "sync.preferences";
+export const SYNC_PREFERENCES_KEY = "sync.preferences";
 
 export interface AccountServiceDeps {
     profiles: ProfileRepository;
@@ -151,7 +151,7 @@ export function createAccountService(deps: AccountServiceDeps): AccountService {
     }
 
     async function getPreferences(): Promise<SyncPreferences> {
-        return (await settings.get(PREFERENCES_KEY, syncPreferencesSchema)) ?? DEFAULT_SYNC_PREFERENCES;
+        return (await settings.get(SYNC_PREFERENCES_KEY, syncPreferencesSchema)) ?? DEFAULT_SYNC_PREFERENCES;
     }
 
     function liveSyncAvailable(profile: PlayerProfile): profile is PlayerProfile & { accountId: string } {
@@ -522,7 +522,7 @@ export function createAccountService(deps: AccountServiceDeps): AccountService {
 
         async updatePreferences(changes) {
             const next = syncPreferencesSchema.parse({ ...(await getPreferences()), ...changes });
-            await settings.set(PREFERENCES_KEY, next);
+            await settings.set(SYNC_PREFERENCES_KEY, next);
             return next;
         },
     };

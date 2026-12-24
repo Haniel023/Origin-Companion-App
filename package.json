@@ -13,9 +13,12 @@
     "dev:client": "npm run dev -w client",
     "dev:server": "npm run dev -w server",
     "build": "npm run build -w client && npm run build -w server",
+    "start": "concurrently -n CLIENT,SERVER -c cyan,yellow \"npm run preview -w client\" \"npm run start -w server\"",
     "typecheck": "npm run typecheck -w shared && npm run typecheck -w client && npm run typecheck -w server",
     "test": "npm run test -w server && npm run test -w client",
-    "smoke": "node scripts/smoke/run.mjs"
+    "smoke": "node scripts/smoke/run.mjs",
+    "smoke:pwa": "node scripts/smoke/pwa.mjs",
+    "icons": "node scripts/icons/generate.mjs"
   },
   "devDependencies": {
     "concurrently": "^10.1.0"

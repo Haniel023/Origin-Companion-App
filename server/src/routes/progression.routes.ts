@@ -4,17 +4,17 @@ import { z } from "zod";
 import { createProgressionController } from "../controllers/progression.controller.js";
 import { rateLimit } from "../middleware/rate-limit.js";
 import { validate } from "../middleware/validate.js";
-import type { ProgressionService } from "../services/progression.service.js";
+import { MANUAL_STATUSES, type ProgressionService } from "../services/progression.service.js";
 
 const key = z.string().trim().min(1).max(300);
 
 /** Each kind accepts its own statuses; null clears the entry. */
 const manualUpdate = z.discriminatedUnion("kind", [
-    z.strictObject({ kind: z.literal("item"), key, status: z.enum(["mastered", "not-mastered"]).nullable() }),
-    z.strictObject({ kind: z.literal("node"), key, status: z.enum(["complete", "incomplete"]).nullable() }),
-    z.strictObject({ kind: z.literal("node-steel-path"), key, status: z.enum(["complete", "incomplete"]).nullable() }),
-    z.strictObject({ kind: z.literal("quest"), key, status: z.enum(["not-started", "in-progress", "complete"]).nullable() }),
-    z.strictObject({ kind: z.literal("objective"), key, status: z.enum(["complete", "dismissed"]).nullable() }),
+    z.strictObject({ kind: z.literal("item"), key, status: z.enum(MANUAL_STATUSES.item).nullable() }),
+    z.strictObject({ kind: z.literal("node"), key, status: z.enum(MANUAL_STATUSES.node).nullable() }),
+    z.strictObject({ kind: z.literal("node-steel-path"), key, status: z.enum(MANUAL_STATUSES["node-steel-path"]).nullable() }),
+    z.strictObject({ kind: z.literal("quest"), key, status: z.enum(MANUAL_STATUSES.quest).nullable() }),
+    z.strictObject({ kind: z.literal("objective"), key, status: z.enum(MANUAL_STATUSES.objective).nullable() }),
 ]);
 
 export function createProgressionRouter(service: ProgressionService): Router {

@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import {
+  ArchiveRestore,
   HardDrive,
-  Palette,
   RefreshCw,
   UserRound,
   Wrench,
@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/card";
 import { ConnectedAccountSettings, SyncPreferencesForm } from "@/features/account/AccountSettings";
 import { ConnectAccountPanel } from "@/features/account/ConnectAccountPanel";
+import { BackupPanel } from "@/features/backup/BackupPanel";
 import { syncBadge } from "@/features/account/sync-status";
 import { useAccountState } from "@/features/account/use-account";
 import { ClearManualProgressButton } from "@/features/progression/ClearManualProgress";
@@ -86,39 +87,45 @@ export default function SettingsPage() {
           />
           <CardContent className="space-y-2 text-sm leading-relaxed text-muted-foreground">
             <p>
-              <span className="text-foreground">In this browser:</span> one
-              interface preference (whether the sidebar is collapsed), in local
-              storage under{" "}
+              <span className="text-foreground">In this browser:</span> whether
+              the sidebar is collapsed and your last session plan choice (length
+              and focus), in local storage under{" "}
               <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground">
                 origin-companion:ui
+              </code>{" "}
+              and{" "}
+              <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground">
+                origin-companion:session
               </code>
-              .
+              . The installed app also keeps a copy of its own files for starting
+              offline; it never stores your account data.
             </p>
             <p>
               <span className="text-foreground">In the local server database:</span>{" "}
-              the connected account, up to 20 profile snapshots, sync settings,
-              the live-lookup request history, downloaded game data and progress
-              you marked by hand. Disconnecting deletes the account and its
-              snapshots; manual progress stays until you clear it.
+              the connected account, up to 20 profile snapshots, the live-lookup
+              request history, downloaded game data, the market item list and price
+              snapshots, the last world state, and what you entered yourself
+              (manual progress, goals, preferences, watchlist, inventory and
+              crafting plan). Disconnecting deletes the account and its snapshots;
+              what you entered stays until you clear or replace it.
             </p>
             <p>
               <span className="text-foreground">Sent to Warframe:</span> only your
-              account ID, when a live lookup runs. Game data is downloaded from
-              GitHub without sending anything about you.
+              account ID, when a live lookup runs. Game data, market prices and the
+              world state are downloaded without sending anything about you.
             </p>
             <ClearManualProgressButton />
           </CardContent>
         </Card>
 
-        <Card className="sci-fi-panel">
+        <Card id="backup" className="sci-fi-panel">
           <SettingsCardHeader
-            icon={Palette}
-            title="Preferences"
-            description="Arriving with the features they control."
+            icon={ArchiveRestore}
+            title="Backup"
+            description="Keep what you entered, or move it to another device."
           />
-          <CardContent className="text-sm leading-relaxed text-muted-foreground">
-            Spoiler protection, backups and privacy controls are planned
-            alongside the roadmap, account and data features.
+          <CardContent>
+            <BackupPanel />
           </CardContent>
         </Card>
 

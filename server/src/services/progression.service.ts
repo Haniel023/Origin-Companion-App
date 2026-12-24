@@ -22,6 +22,15 @@ import { HttpError, notFound } from "../utils/http-error.js";
 import type { AccountService } from "./account.service.js";
 import type { GameDataService } from "./game-data.service.js";
 
+/** Statuses each kind of manual entry accepts. */
+export const MANUAL_STATUSES = {
+    item: ["mastered", "not-mastered"],
+    node: ["complete", "incomplete"],
+    "node-steel-path": ["complete", "incomplete"],
+    quest: ["not-started", "in-progress", "complete"],
+    objective: ["complete", "dismissed"],
+} as const satisfies Record<ManualProgressKind, readonly [string, ...string[]]>;
+
 export interface ProgressionServiceDeps {
     account: Pick<AccountService, "getProfileView">;
     gameData: Pick<GameDataService, "fetchedAt" | "listCategory" | "listMasterable" | "reference" | "lookup">;

@@ -36,3 +36,4 @@ export type * from "./types/planner.js";
 export type * from "./types/market.js";
 export type * from "./types/world-state.js";
 export type * from "./types/inventory.js";
+export type * from "./types/backup.js";
