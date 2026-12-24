@@ -25,6 +25,8 @@ export interface ObjectiveDefinition {
     alternatives?: ObjectiveAlternative[];
     sources: ObjectiveSource[];
     spoilerLevel: 0 | 1 | 2;
+    /** Set when it can lead to Platinum through trading; the text says how. Prices arrive with the market. */
+    platinum?: string;
 }
 
 const wiki = (page: string): ObjectiveSource => ({
@@ -449,6 +451,7 @@ export const OBJECTIVE_CATALOG: ObjectiveDefinition[] = [
         impact: 6,
         sources: [wiki("Syndicates")],
         spoilerLevel: 0,
+        platinum: "Syndicate augment mods can be traded to other players.",
     },
 
     // Operator and special systems
@@ -522,6 +525,7 @@ export const OBJECTIVE_CATALOG: ObjectiveDefinition[] = [
         impact: 6,
         sources: [wiki("Trading"), wiki("Mastery_Rank")],
         spoilerLevel: 0,
+        platinum: "Trading with other players needs Mastery Rank 2.",
     },
     {
         id: "void-relics",
@@ -535,5 +539,6 @@ export const OBJECTIVE_CATALOG: ObjectiveDefinition[] = [
         impact: 6,
         sources: [wiki("Void_Relic"), wiki("Void_Fissure")],
         spoilerLevel: 0,
+        platinum: "Prime parts and relics can be traded to other players.",
     },
 ];

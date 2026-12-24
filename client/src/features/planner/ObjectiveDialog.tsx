@@ -202,7 +202,7 @@ function Fact({ label, value }: { label: string; value: string }) {
   );
 }
 
-function ConditionRow({
+export function ConditionRow({
   condition,
   byId,
   onSelect,

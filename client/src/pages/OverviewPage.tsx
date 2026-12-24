@@ -23,6 +23,7 @@ import { ConnectAccountPanel } from "@/features/account/ConnectAccountPanel";
 import { syncBadge } from "@/features/account/sync-status";
 import { SyncStatusPanel } from "@/features/account/SyncStatusPanel";
 import { useAccountState, useProfileView } from "@/features/account/use-account";
+import { SessionPlanPanel } from "@/features/assistant/SessionPlanPanel";
 import { NextObjectivePanel } from "@/features/planner/NextObjectivePanel";
 
 export default function OverviewPage() {
@@ -120,7 +121,13 @@ function ConnectOverview() {
             description="Browse the roadmap now; connecting your account ranks it from your own progress."
             to="/roadmap"
           />
-          <OverviewPanel icon={CalendarClock} title="Session plan" status="Phase 6" description="Objectives fitted to a 30 to 180 minute session." />
+          <OverviewPanel
+            icon={CalendarClock}
+            title="Session plan"
+            status="Assistant open"
+            description="Fit objectives into 30 to 180 minutes; connecting your account makes the plan personal."
+            to="/assistant"
+          />
           <OverviewPanel icon={Radar} title="Live activities" status="Phase 8" description="Fissures, sorties and other activities relevant to you." />
           <OverviewPanel icon={RefreshCw} title="Sync status" status="Never synced" description="Last successful sync and refresh cooldown." />
         </div>
@@ -169,7 +176,7 @@ function ConnectedOverview({ state }: { state: AccountState }) {
 
         <div className="grid grid-cols-1 gap-4">
           <NextObjectivePanel />
-          <OverviewPanel icon={CalendarClock} title="Session plan" status="Phase 6" description="Time-budgeted session plans arrive in Phase 6." />
+          <SessionPlanPanel />
           <OverviewPanel icon={Radar} title="Live activities" status="Phase 8" description="Relevant fissures, sorties and rotations arrive in Phase 8." />
         </div>
       </div>

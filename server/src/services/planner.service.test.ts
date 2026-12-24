@@ -172,3 +172,34 @@ describe("objective corrections", () => {
             .expect(400);
     });
 });
+
+describe("session plans", () => {
+    it("default to an hour, balanced, within budget", async () => {
+        const { app } = await withData();
+
+        const plan = (await request(app).get("/api/planner/session").expect(200)).body.data;
+        expect(plan).toMatchObject({ minutes: 60, focus: "balanced", bufferMinutes: 0 });
+        expect(plan.steps.length).toBeGreaterThan(0);
+        expect(plan.plannedMinutes).toBeLessThanOrEqual(60);
+    });
+
+    it("follow the chosen focus", async () => {
+        const { app } = await withData();
+
+        const plan = (await request(app).get("/api/planner/session?minutes=30&focus=platinum").expect(200)).body.data;
+        expect(plan.steps[0].objectiveId).toBe("void-relics");
+        expect(plan.steps[0].reasons[0]).toMatch(/traded/);
+
+        const relaxed = (await request(app).get("/api/planner/session?minutes=180&focus=relaxed").expect(200)).body.data;
+        expect(relaxed.bufferMinutes).toBe(45);
+        expect(relaxed.plannedMinutes).toBeLessThanOrEqual(135);
+    });
+
+    it("reject unsupported lengths, focuses and parameters", async () => {
+        const { app } = setup();
+
+        await request(app).get("/api/planner/session?minutes=45").expect(400);
+        await request(app).get("/api/planner/session?focus=speedrun").expect(400);
+        await request(app).get("/api/planner/session?minutes=60&extra=1").expect(400);
+    });
+});

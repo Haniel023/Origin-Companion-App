@@ -394,6 +394,58 @@ Verification (2026-12-19):
   - The upcoming-page check now uses Assistant (Phase 6).
   - **The harness now answers live account requests itself** (`/api/account/sync` and `/connect`), so a smoke run never reaches Warframe's servers. An earlier run that day sent one launch sync for the connected account before this guard existed, and it succeeded.
 
+## Phase 6 — Personal assistant (implemented 2026-12-24)
+
+### Session planner rules (`engines/planner/session.ts`)
+
+- **Lengths and focuses:** 30, 60, 120 or 180 minutes, with one of six focuses:
+  - balanced: roadmap order;
+  - Platinum: objectives marked as leading to tradable rewards;
+  - mastery: the mastery track;
+  - power: combat and endgame;
+  - story: story and Operator;
+  - relaxed: easy objectives first, at most two steps, a quarter of the time left free.
+  - With a focus, matching objectives come first, then roadmap score. If nothing matches, the plan says so and uses the top-ranked objectives.
+- **Only ready objectives are scheduled.** Requirements come first: an objective whose required objective is not done is left out with "Needs X first", and the requirement can be scheduled instead.
+- **Nothing is counted twice.**
+  - Each objective appears once.
+  - Objectives covering the same in-game work share a group: "Complete every Star Chart node" and "Finish <region>" are scheduled once per session.
+- **Fitting the budget:**
+  - A whole objective is scheduled when its upper estimate fits, and it gets that much time.
+  - Longer ones get a time-boxed block: at least 30 minutes, or the session split evenly.
+  - Left-over time goes to the first time-boxed step and stays below that objective's estimate.
+  - Steps never add up to more than the budget. Tests check every length and focus.
+- **Explanations:** each step says why it was picked (focus match, roadmap rank and score) and whether it fits or only makes progress. It also warns about unconfirmed requirements. The plan lists the objectives it left out and why.
+- **Spoilers:** hidden story objectives are left out of sessions, and a note explains how to include them.
+- **Platinum focus:**
+  - Three objectives are marked: Void Relics (Prime parts and relics trade), faction syndicate rank (augment mods trade) and MR 2 (needed to trade).
+  - The plan says that prices arrive with the Market module and never promises Platinum per hour.
+
+### What exists
+
+- **API:** `GET /api/planner/session?minutes=30|60|120|180&focus=…` (strict query, defaults 60 and balanced). It builds the roadmap and fits it to the session.
+- **Assistant page** (`/assistant`):
+  - **Next step:** the top recommendation with what, why, how, what it needs (with evidence), ways to get it (farm or trade), done when, and mark complete or dismiss. Up to four other options can replace it. A notice points to the Roadmap when no goals are set.
+  - **Session planner:** length and focus buttons (`aria-pressed`) and a time bar. Steps are marked "Finish" or "Time-boxed" with minutes, reasons, how, a roadmap link and a "Done this session" checkbox. The checkboxes are local to the sitting and reset when the plan changes. Planning notes and the left-out list follow.
+- **Session preference:** length and focus persist in `localStorage` (`origin-companion:session`, validated on load; nothing personal).
+- **Overview:** the connected Overview shows the session plan for the saved length and focus. The connect-account Overview links to the Assistant.
+
+### Tests
+
+- Server, 209 tests (12 new): the budget is never exceeded for any length and focus; whole versus time-boxed steps; left-over time; Star Chart overlap; requirements first; focus ordering and notes; relaxed free time; hidden story objectives; an empty plan; and the session route (defaults, focus, invalid lengths, focuses and parameters).
+- Client, 75 tests (5 new): the next step with other options; planning with a new length and focus that is remembered, with checkboxes and the left-out list; an empty plan; the Overview session panel; and session preference validation.
+
+### Verification (2026-12-24)
+
+- `npm run typecheck`, `npm run lint -w client`, `npm run build` and `npm test` pass.
+- Against the connected dev account:
+  - 60 minutes balanced: Arbitrations and Galvanized Chamber, 30 minutes each. The New War is left out until The Sacrifice is confirmed.
+  - 120 minutes Platinum: Void Relics for its full estimate.
+  - 180 minutes story: The Sacrifice in full, then time-boxed The Duviri Paradox and Chains of Harrow.
+- `npm run smoke`: 104/104 passed with no console errors and no live account requests.
+  - New section 14 checks the Assistant cards, the 4 length and 6 focus buttons, a relaxed 30-minute plan within budget that is remembered, and 320px overflow.
+  - The upcoming-page check now uses Market (Phase 7).
+
 ## Known gaps (scheduled)
 
 - The live profile lookup works for a PC account connected through the app (connected 2026-12-19; launch syncs succeed). Console platforms are not supported, and the endpoint remains undocumented.

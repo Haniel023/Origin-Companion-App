@@ -182,9 +182,9 @@ try {
     d = await evaluate(`({ h1: document.querySelector('main h1')?.textContent, header: document.querySelector('header p.font-display')?.textContent, group: document.querySelector('header p.section-label')?.textContent, current: document.querySelector('#app-sidebar a[aria-current=page]')?.textContent, title: document.title, mainLabel: document.getElementById('main-content').getAttribute('aria-label') })`);
     check(`Route ${path}: page, header, active nav and title agree`, d.h1 === label && d.header === label && d.group === group && d.current === label && d.title === `${label} · ORIGIN COMPANION` && d.mainLabel === label, JSON.stringify(d));
   }
-  await go("/assistant");
+  await go("/market");
   d = await evaluate(`({ phase: document.querySelector('main [data-slot=card-title]')?.textContent, items: document.querySelectorAll('main ul li').length })`);
-  check("Upcoming module page states its planned phase and capabilities", /Phase 6/.test(d.phase) && d.items >= 3, JSON.stringify(d));
+  check("Upcoming module page states its planned phase and capabilities", /Phase 7/.test(d.phase) && d.items >= 3, JSON.stringify(d));
 
   const connectedAtStart = (await (await fetch(`${BASE}/api/account`)).json())?.data?.connected === true;
   await go("/");
@@ -197,7 +197,7 @@ try {
     // An account is already connected in this database: check the connected Overview instead (no data is changed).
     const panel = await waitFor("[...document.querySelectorAll('main a')].some((a) => a.getAttribute('href')?.startsWith('/roadmap'))", 8000);
     d = await evaluate(`({ connectForm: !!document.getElementById('connect-account-heading'), headings: [...document.querySelectorAll('main h2, main h3')].map((h) => h.textContent) })`);
-    check("Overview (connected): next objective and sync status, no connect form", panel && !d.connectForm && d.headings.includes("Next objective") && d.headings.includes("Sync status"), JSON.stringify(d));
+    check("Overview (connected): next objective and sync status, no connect form", panel && !d.connectForm && ["Next objective", "Session plan", "Sync status"].every((h) => d.headings.includes(h)), JSON.stringify(d));
     await shot("1280-overview-connected");
     await clickSel('#app-sidebar a[href="/settings"]');
   }
@@ -450,6 +450,33 @@ try {
   d = await evaluate("document.documentElement.scrollWidth - innerWidth");
   check("Roadmap 320px: no horizontal overflow (track open)", d <= 0, `overflow=${d}px`);
   await shot("320-roadmap");
+  await viewport(1280, 900);
+
+  // 14. Phase 6: Assistant and session planner (writes only the smoke browser's own local preference).
+  await viewport(1280, 900);
+  await go("/assistant");
+  const assistantReady = await waitFor("!!document.querySelector('main ol[aria-label=\"Session steps\"]') || /Nothing to plan/.test(document.querySelector('main')?.textContent || '')", 8000);
+  d = await evaluate("({ headings: [...document.querySelectorAll('main h2')].map((h) => h.textContent), groups: [...document.querySelectorAll('main [role=group]')].map((g) => g.querySelectorAll('button[aria-pressed]').length) })");
+  check("Assistant: next step and session planner render with length and focus choices", assistantReady && ["Next step", "Session planner"].every((h) => d.headings.includes(h)) && d.groups.join(",") === "4,6", JSON.stringify(d));
+  const pressOption = async (label) => {
+    await evaluate(`[...document.querySelectorAll('main [role=group] button')].find((b) => b.textContent === ${JSON.stringify(label)})?.setAttribute('data-smoke', 'option')`);
+    await clickSel("[data-smoke=option]");
+    await evaluate("document.querySelectorAll('[data-smoke]').forEach((e) => e.removeAttribute('data-smoke'))");
+  };
+  await pressOption("30 min");
+  await pressOption("Relaxed");
+  await waitFor("document.querySelector('main [aria-busy]')?.getAttribute('aria-busy') === 'false'", 8000);
+  d = await evaluate(`(() => {
+    const minutes = (text) => { const h = /(\d+) h/.exec(text); const m = /(\d+) min/.exec(text); return (h ? +h[1] * 60 : 0) + (m ? +m[1] : 0); };
+    const steps = [...document.querySelectorAll('main ol[aria-label="Session steps"] > li')].map((li) => minutes(li.querySelector('.stat-value')?.textContent || ''));
+    return { steps, total: steps.reduce((a, b) => a + b, 0), pressed: [...document.querySelectorAll('main [role=group] button[aria-pressed=true]')].map((b) => b.textContent), stored: localStorage.getItem('origin-companion:session') };
+  })()`);
+  check("Assistant: a relaxed 30-minute plan stays within budget and is remembered", d.total <= 30 && d.steps.length <= 1 && d.pressed.join(",") === "30 min,Relaxed" && /"minutes":30/.test(d.stored ?? ""), JSON.stringify(d));
+  await shot("1280-assistant");
+  await viewport(320, 640);
+  d = await evaluate("document.documentElement.scrollWidth - innerWidth");
+  check("Assistant 320px: no horizontal overflow", d <= 0, `overflow=${d}px`);
+  await shot("320-assistant");
   await viewport(1280, 900);
 } catch (err) {
   check("smoke script ran to completion", false, String((err && err.stack) || err));

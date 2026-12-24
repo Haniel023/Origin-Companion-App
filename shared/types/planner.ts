@@ -126,3 +126,44 @@ export interface RoadmapView {
     verificationTasks: VerificationTask[];
     weights: Record<ScoreFactor, number>;
 }
+
+/** Session planner: a time-boxed plan built from the roadmap. */
+export type SessionFocus = "balanced" | "platinum" | "mastery" | "power" | "story" | "relaxed";
+
+export type SessionMinutes = 30 | 60 | 120 | 180;
+
+export interface SessionStep {
+    objectiveId: string;
+    title: string;
+    tracks: ObjectiveTrack[];
+    /** "complete": the whole objective fits; "progress": a time-boxed part of a longer one. */
+    kind: "complete" | "progress";
+    /** Minutes set aside in this session. */
+    minutes: number;
+    /** The objective's full estimate in minutes, a range. */
+    estimate: { minMinutes: number; maxMinutes: number };
+    /** Why it was picked, in plain language. */
+    reasons: string[];
+    how: string[];
+    masked: boolean;
+}
+
+export interface SessionSkip {
+    objectiveId: string;
+    title: string;
+    reason: string;
+}
+
+export interface SessionPlan {
+    minutes: SessionMinutes;
+    focus: SessionFocus;
+    steps: SessionStep[];
+    /** Minutes allocated to steps. */
+    plannedMinutes: number;
+    /** Minutes deliberately left free. */
+    bufferMinutes: number;
+    /** Highly ranked objectives that were left out, and why. */
+    skipped: SessionSkip[];
+    notes: string[];
+    sources: ProgressionSources;
+}

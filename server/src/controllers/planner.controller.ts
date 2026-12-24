@@ -1,4 +1,4 @@
-import type { ApiResponse, PlannerPreferences } from "@origin-companion/shared";
+import type { ApiResponse, PlannerPreferences, SessionFocus, SessionMinutes } from "@origin-companion/shared";
 import type { RequestHandler, Response } from "express";
 
 import { getValidated } from "../middleware/validate.js";
@@ -11,6 +11,7 @@ function send<T>(res: Response, data: T, status = 200): void {
 
 export interface PlannerController {
     getRoadmap: RequestHandler;
+    getSession: RequestHandler;
     getPreferences: RequestHandler;
     updatePreferences: RequestHandler;
 }
@@ -19,6 +20,11 @@ export function createPlannerController(service: PlannerService): PlannerControl
     return {
         async getRoadmap(_req, res) {
             send(res, await service.getRoadmap());
+        },
+
+        async getSession(_req, res) {
+            const { query } = getValidated<unknown, { minutes: SessionMinutes; focus: SessionFocus }>(res);
+            send(res, await service.getSession(query.minutes, query.focus));
         },
 
         async getPreferences(_req, res) {
