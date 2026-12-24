@@ -446,7 +446,95 @@ Verification (2026-12-19):
   - New section 14 checks the Assistant cards, the 4 length and 6 focus buttons, a relaxed 30-minute plan within budget that is remembered, and 320px overflow.
   - The upcoming-page check now uses Market (Phase 7).
 
+## Phase 7 — Marketplace (implemented 2026-12-24)
+
+### Data source (warframe.market)
+
+- **Endpoints**, each checked once by hand on 2026-12-24 with a generic User-Agent:
+  - API v2 (`apiVersion` 0.25.0) for the item list `/v2/items` (4,005 items), item and set structure `/v2/item/{slug}` and `/v2/item/{slug}/set`, and listings `/v2/orders/item/{slug}`.
+  - Closed-order statistics exist only in v1 (`/v1/items/{slug}/statistics`, 90 days). The app uses that one v1 endpoint, and it may be retired.
+- **Terms and rate limits are not verified.** `docs.warframe.market` (including its rules page) answers automated fetches with HTTP 403. Search results describe:
+  - about 3 requests per second, stricter on some endpoints;
+  - Cloudflare 429s, and 509 for too many concurrent connections;
+  - limits that may change.
+  
+  **Please read https://docs.warframe.market/docs/rules/overview/ before relying on this module or releasing it publicly.**
+- **Client behaviour** (`integrations/warframe-market/market-source.ts`), chosen to stay well under those numbers:
+  - one request at a time, at least 600 ms apart, with in-flight deduplication;
+  - 15 s timeouts and response size limits;
+  - fixed host and validated slugs;
+  - an identifying read-only User-Agent and no credentials.
+  - A 429 or 509 starts a backoff from `Retry-After` (default 60 s, cap 1 h); nothing is sent until it ends.
+- **Privacy:** user names, ids and reputation are dropped while parsing; only status, platform and cross-play are kept.
+- **No automation:** there are no orders, trades or messages, and no automated actions on warframe.market.
+
+### Rules
+
+- **Listings are not trades.** Asks and bids come from players listed right now. Offline players are excluded.
+  - The headline price uses players in game (who can trade now), or website-online players when nobody is in game.
+  - The "typical" price is the median of the best five, shown with its sample size so a single outlier cannot set it. A 30,000 p troll listing was seen in real data.
+- **Variants never mix.**
+  - Ranked items are priced at a rank.
+  - Relics are priced by refinement.
+  - Mods that have both ranks and variants are priced per combination. warframe.market lists Serration as "regular" and "atragraph", at around 3 p and 110–300 p.
+- **History is split in two, labelled apart:**
+  - *Reported closed orders:* daily figures from orders that sellers marked as sold, reported by players and not verified.
+  - *Your listing snapshots:* recorded locally when you open an item or refresh the watchlist, at most every 15 minutes per item, variant and platform, and kept 90 days.
+- **Farm or buy:**
+  - Expected runs are 1/p and the 90% figure is ⌈ln 0.1 / ln(1−p)⌉, from WFCD drop chances matched by the market `gameRef`. Part blueprints are mapped to WFCD components.
+  - It shows the hours at a user-entered number of minutes per run against the typical ask, and the "Platinum per hour saved". Farming is always shown as the free option, and the estimates are stated not to be guarantees.
+  - Relic chances are per relic opened.
+- **Caching:**
+  - listings for 5 minutes, statistics for 6 hours and set structure for 24 hours (in memory);
+  - the item list in SQLite, refreshable once an hour and marked stale after 7 days.
+- **Watchlist:**
+  - up to 30 items with an optional target price, stored in SQLite;
+  - refreshed only on request, stopping when warframe.market asks to slow down;
+  - no background alerts.
+
+### What exists
+
+- **Database:** migration `20261224133406_market` adds `MarketItem`, `MarketSnapshot` and `MarketWatch`.
+- **API** under `/api/market`:
+  - `status`;
+  - `POST items/refresh` (5/min, 1 h cooldown);
+  - `search` (local only);
+  - `item/:slug?rank=&subtype=`;
+  - `item/:slug/set`;
+  - `GET/PUT preferences` (platform and cross-play);
+  - `GET/PUT watchlist`, `DELETE watchlist/:slug` and `POST watchlist/refresh` (6/min).
+  
+  Strict Zod validation throughout. A backoff becomes 503 with `Retry-After`; other upstream failures become 502 or 404.
+- **Market page** (`/market`):
+  - an item list download panel, debounced local search with paging, and platform and cross-play preferences;
+  - item view: sellers and buyers, variant selector, links to warframe.market and the wiki, watch with target price, "Set or parts" (loaded on request), "Farm or buy" and "Price history" (tables);
+  - watchlist card with refresh and remove.
+  
+  Attribution is shown. No external images are loaded.
+- **Planner:** the Platinum-focus note now points to the Market page.
+
+### Tests
+
+- Server, 234 tests (25 new):
+  - the source client against a fake fetch: headers, identity stripping, spacing, deduplication, 429/509 backoff, validation and v1 statistics;
+  - engine rules;
+  - routes against SQLite with a fake source: download cooldown, local search, item view with snapshots and cache, variants (including rank plus subtype), validation, backoff 503, history failure tolerance, set comparison, preferences and the watchlist (limits, refresh and backoff).
+- Client, 83 tests (8 new): formatting; the download state with no lookups before it; debounced search; listings, history sections, farm estimate and rank switching; error and retry; set comparison on request; watchlist add, refresh and remove; and platform preference.
+
+### Verification (2026-12-24)
+
+- `npm run typecheck`, `npm run lint -w client`, `npm run build` and `npm test` pass.
+- **Live end-to-end on the dev server:**
+  - item list downloaded (4,005 items);
+  - Serration looked up at rank 10 (13 live asks, 89 days of reported history, five Spy drop locations from WFCD);
+  - no user identities in the API output.
+- `npm run smoke`: 109/109 passed with no console errors and no live account requests.
+  - New section 15 searches the local list, opens one item (at most two read-only warframe.market requests, cached by the server) and checks 375px and 320px layouts.
+  - The upcoming-page check now uses World State (Phase 8).
+
 ## Known gaps (scheduled)
+
+- warframe.market's API terms and current rate limits could not be read automatically (see Phase 7). Closed-order history depends on the older v1 statistics endpoint.
 
 - The live profile lookup works for a PC account connected through the app (connected 2026-12-19; launch syncs succeed). Console platforms are not supported, and the endpoint remains undocumented.
 - The objective catalog is small and curated, and the score weights are unvalidated proposals. Quest progress is manual or inferred, never read from the profile.

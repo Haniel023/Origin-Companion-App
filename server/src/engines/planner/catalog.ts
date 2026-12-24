@@ -25,7 +25,7 @@ export interface ObjectiveDefinition {
     alternatives?: ObjectiveAlternative[];
     sources: ObjectiveSource[];
     spoilerLevel: 0 | 1 | 2;
-    /** Set when it can lead to Platinum through trading; the text says how. Prices arrive with the market. */
+    /** Set when it can lead to Platinum through trading; the text says how. Prices come from the Market page. */
     platinum?: string;
 }
 

@@ -4,6 +4,7 @@ import type { AppDependencies } from "../dependencies.js";
 import { createAccountRouter } from "./account.routes.js";
 import { createCodexRouter } from "./codex.routes.js";
 import healthRoutes from "./health.routes.js";
+import { createMarketRouter } from "./market.routes.js";
 import { createPlannerRouter } from "./planner.routes.js";
 import { createProgressionRouter } from "./progression.routes.js";
 
@@ -15,6 +16,7 @@ export function createApiRouter(deps: AppDependencies): Router {
     router.use("/codex", createCodexRouter(deps.gameDataService));
     router.use("/progression", createProgressionRouter(deps.progressionService));
     router.use("/planner", createPlannerRouter(deps.plannerService));
+    router.use("/market", createMarketRouter(deps.marketService));
 
     return router;
 }

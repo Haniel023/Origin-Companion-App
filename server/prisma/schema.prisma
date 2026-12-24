@@ -123,3 +123,60 @@ model ManualProgress {
   @@id([kind, key])
   @@map("manual_progress")
 }
+
+/// Tradable items from warframe.market (item list endpoint), stored so searches need no request.
+model MarketItem {
+  id           String   @id
+  slug         String   @unique
+  name         String
+  nameLower    String
+  gameRef      String
+  /// JSON array of warframe.market tags.
+  tags         String
+  maxRank      Int?
+  ducats       Int?
+  vaulted      Boolean?
+  bulkTradable Boolean  @default(false)
+  /// JSON array of subtypes (for example relic refinements), when the item has them.
+  subtypes     String?
+  thumb        String?
+  updatedAt    DateTime @updatedAt
+
+  @@index([gameRef])
+  @@index([nameLower])
+  @@map("market_items")
+}
+
+/// Listing snapshots collected when you look at an item: current asks and bids, never completed trades.
+model MarketSnapshot {
+  id         Int      @id @default(autoincrement())
+  slug       String
+  /// Mod or arcane rank, or -1 when the item has none.
+  rank       Int
+  /// Relic refinement or other subtype; "" when the item has none.
+  subtype    String
+  platform   String
+  crossplay  Boolean
+  capturedAt DateTime
+  sellCount  Int
+  buyCount   Int
+  lowestSell Int?
+  /// Median of the cheapest five in-game asks.
+  medianSell Float?
+  highestBuy Int?
+
+  @@index([slug, rank, subtype, capturedAt])
+  @@map("market_snapshots")
+}
+
+/// Items you watch. Prices refresh only when you ask; there are no background alerts.
+model MarketWatch {
+  slug        String   @id
+  rank        Int?
+  subtype     String?
+  targetPrice Int?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("market_watch")
+}

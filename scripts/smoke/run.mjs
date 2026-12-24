@@ -182,9 +182,9 @@ try {
     d = await evaluate(`({ h1: document.querySelector('main h1')?.textContent, header: document.querySelector('header p.font-display')?.textContent, group: document.querySelector('header p.section-label')?.textContent, current: document.querySelector('#app-sidebar a[aria-current=page]')?.textContent, title: document.title, mainLabel: document.getElementById('main-content').getAttribute('aria-label') })`);
     check(`Route ${path}: page, header, active nav and title agree`, d.h1 === label && d.header === label && d.group === group && d.current === label && d.title === `${label} · ORIGIN COMPANION` && d.mainLabel === label, JSON.stringify(d));
   }
-  await go("/market");
+  await go("/world-state");
   d = await evaluate(`({ phase: document.querySelector('main [data-slot=card-title]')?.textContent, items: document.querySelectorAll('main ul li').length })`);
-  check("Upcoming module page states its planned phase and capabilities", /Phase 7/.test(d.phase) && d.items >= 3, JSON.stringify(d));
+  check("Upcoming module page states its planned phase and capabilities", /Phase 8/.test(d.phase) && d.items >= 3, JSON.stringify(d));
 
   const connectedAtStart = (await (await fetch(`${BASE}/api/account`)).json())?.data?.connected === true;
   await go("/");
@@ -478,6 +478,51 @@ try {
   check("Assistant 320px: no horizontal overflow", d <= 0, `overflow=${d}px`);
   await shot("320-assistant");
   await viewport(1280, 900);
+
+  // 15. Phase 7: Market. Search reads the local item list. Opening one item may send up to two
+  // read-only requests to warframe.market (listings and closed-order statistics), which the server
+  // caches for minutes. Nothing is added to the watchlist and the item list is never downloaded here.
+  await viewport(1280, 900);
+  const marketStatus = (await (await fetch(`${BASE}/api/market/status`)).json())?.data;
+  await go("/market");
+  if (!marketStatus?.itemsAvailable) {
+    await waitFor("!!document.querySelector('main h3')", 5000);
+    d = await evaluate("({ download: [...document.querySelectorAll('main button')].some((b) => b.textContent === 'Download item list'), platform: !!document.querySelector('main select') })");
+    check("Market: empty state offers the item list download and platform choice", d.download && d.platform, JSON.stringify(d));
+  } else {
+    await waitFor("!!document.querySelector('main input[type=search]')", 5000);
+    d = await evaluate("({ headings: [...document.querySelectorAll('main [data-slot=card-title]')].map((h) => h.textContent), alerts: /no background alerts/.test(document.querySelector('main')?.textContent || '') })");
+    check("Market: watchlist and data panel render without background alert promises", d.headings.includes("Watchlist") && d.alerts, JSON.stringify(d));
+    await clickSel("main input[type=search]");
+    await send("Input.insertText", { text: "serration" });
+    const marketListed = await waitFor("document.querySelector('main ul[aria-label=\"Market results\"][aria-busy=false] a span span')?.textContent === 'Serration'", 8000);
+    check("Market: local search lists matches and keeps the term in the URL", marketListed && /q=serration/.test(await evaluate("location.search")));
+    await clickSel("main ul[aria-label=\"Market results\"][aria-busy=false] a");
+    const priced = await waitFor("!!document.querySelector('main section[aria-label=\"Sellers (asks)\"]') || !!document.querySelector('main [role=alert]')", 20000);
+    d = await evaluate(`({
+      title: document.querySelector('main h2')?.textContent,
+      sections: [...document.querySelectorAll('main h3')].map((h) => h.textContent),
+      history: [...document.querySelectorAll('main h4')].map((h) => h.textContent),
+      variants: document.querySelectorAll('main select option').length,
+      disclaimer: /not completed trades/.test(document.querySelector('main')?.textContent || ''),
+      error: document.querySelector('main [role=alert]')?.textContent ?? null,
+    })`);
+    check(
+      "Market: item view shows listings, watch, farm-or-buy and separated history",
+      priced && d.title === "Serration" && ["Current listings", "Watch", "Farm or buy", "Price history"].every((h) => d.sections.includes(h)) && ["Reported closed orders", "Your listing snapshots"].every((h) => d.history.includes(h)) && d.disclaimer,
+      JSON.stringify(d)
+    );
+    await shot("1280-market-item");
+    await viewport(375, 800);
+    await sleep(600);
+    d = await evaluate("({ overflow: document.documentElement.scrollWidth - innerWidth, back: [...document.querySelectorAll('main button')].some((b) => b.textContent.includes('Back to search')) })");
+    check("Market 375px: detail replaces the list with a back button, no overflow", d.overflow <= 0 && d.back, JSON.stringify(d));
+    await shot("375-market-item");
+    await viewport(320, 640);
+    d = await evaluate("document.documentElement.scrollWidth - innerWidth");
+    check("Market 320px: no horizontal overflow", d <= 0, `overflow=${d}px`);
+    await viewport(1280, 900);
+  }
 } catch (err) {
   check("smoke script ran to completion", false, String((err && err.stack) || err));
 } finally {

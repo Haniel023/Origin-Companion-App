@@ -169,7 +169,7 @@ export function buildSessionPlan({ roadmap, minutes, focus, platinum }: SessionI
     const notes = ["Times are estimates for a typical player, not promises."];
     if (buffer > 0) notes.push(`${formatMinutes(buffer)} is left free for a relaxed pace.`);
     if (focus === "platinum") {
-        notes.push("Platinum comes from trading with other players. Prices arrive with the Market module, so nothing here promises Platinum per hour.");
+        notes.push("Platinum comes from trading with other players. Check current prices on the Market page; listings change, so nothing here promises Platinum per hour.");
         if (!steps.some((step) => platinum.has(step.objectiveId))) {
             notes.push("None of your ready objectives lead to Platinum right now, so the plan uses your top-ranked objectives.");
         }
