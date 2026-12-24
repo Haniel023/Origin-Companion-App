@@ -180,3 +180,23 @@ model MarketWatch {
 
   @@map("market_watch")
 }
+
+/// What you record as owned. The public profile does not list inventory, so nothing here is inferred.
+model InventoryItem {
+  uniqueName String   @id
+  quantity   Int
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@map("inventory_items")
+}
+
+/// Items you plan to craft, and how many.
+model CraftTarget {
+  uniqueName String   @id
+  count      Int
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@map("craft_targets")
+}

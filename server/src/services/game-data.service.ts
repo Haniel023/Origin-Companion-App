@@ -74,6 +74,9 @@ export interface GameDataService {
     fetchedAt(): Promise<string | null>;
     listCategory(category: string): Promise<GameItem[]>;
     listMasterable(): Promise<GameItemSummaryRow[]>;
+    /** Stored entries with their full source data, for recipes and build guides. */
+    getRawItems(uniqueNames: string[]): Promise<GameItem[]>;
+    findByNames(category: string, names: string[]): Promise<GameItem[]>;
     /** Parsed reference tables; empty when not downloaded yet. */
     reference(): Promise<GameReference>;
 }
@@ -250,6 +253,8 @@ export function createGameDataService(deps: GameDataServiceDeps): GameDataServic
 
         listCategory: (category) => items.listCategory(category),
         listMasterable: () => items.listMasterable(),
+        getRawItems: (uniqueNames) => items.getMany(uniqueNames),
+        findByNames: (category, names) => items.findByNames(category, names),
         reference,
     };
 }

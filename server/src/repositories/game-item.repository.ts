@@ -53,6 +53,8 @@ export interface GameItemRepository {
     getReference(key: string): Promise<string | null>;
     get(uniqueName: string): Promise<GameItem | null>;
     getMany(uniqueNames: string[]): Promise<GameItem[]>;
+    /** Entries of one category with one of these exact names. */
+    findByNames(category: string, names: string[]): Promise<GameItem[]>;
     getSummaries(uniqueNames: string[]): Promise<GameItemSummaryRow[]>;
     /** Codex search: name contains the query (case-insensitive); exact and prefix matches first. */
     search(options: SearchOptions): Promise<{ items: GameItemSummaryRow[]; total: number }>;
@@ -124,6 +126,15 @@ export function createGameItemRepository(client: DatabaseClient = db): GameItemR
             const results: GameItem[] = [];
             for (const chunk of chunks(unique, LOOKUP_CHUNK)) {
                 results.push(...(await client.gameItem.findMany({ where: { uniqueName: { in: chunk } } })));
+            }
+            return results;
+        },
+
+        async findByNames(category, names) {
+            const unique = [...new Set(names)];
+            const results: GameItem[] = [];
+            for (const chunk of chunks(unique, LOOKUP_CHUNK)) {
+                results.push(...(await client.gameItem.findMany({ where: { category, name: { in: chunk } } })));
             }
             return results;
         },

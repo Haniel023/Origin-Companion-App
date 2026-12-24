@@ -4,6 +4,8 @@ import { ExternalLink } from "lucide-react";
 import { Link } from "react-router";
 
 import { StatusBadge } from "@/components/common/StatusBadge";
+import { BuildBasics } from "@/features/inventory/BuildBasics";
+import { CodexInventoryActions } from "@/features/inventory/CodexInventoryActions";
 import { formatDateTime } from "@/utils/format";
 import { categoryLabel, codexItemPath, formatChance } from "./codex-labels";
 
@@ -30,6 +32,7 @@ export function CodexItemView({ item }: { item: CodexItemDetail }) {
           )}
         </div>
         {item.description && <p className="text-sm leading-relaxed text-foreground/85">{item.description}</p>}
+        <CodexInventoryActions uniqueName={item.uniqueName} name={item.name} craftable={item.components.length > 0} />
       </header>
 
       {item.stats.length > 0 && (
@@ -135,6 +138,8 @@ export function CodexItemView({ item }: { item: CodexItemDetail }) {
           </ul>
         </Block>
       )}
+
+      <BuildBasics uniqueName={item.uniqueName} category={item.category} />
 
       <footer className="space-y-1 border-t border-border pt-3 text-xs leading-relaxed text-muted-foreground">
         <p>

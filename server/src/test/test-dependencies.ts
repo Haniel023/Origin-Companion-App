@@ -8,10 +8,12 @@ import type { GameDataSource } from "../integrations/wfcd/wfcd-items-source.js";
 import { createAppSettingRepository } from "../repositories/app-setting.repository.js";
 import { createGameItemRepository } from "../repositories/game-item.repository.js";
 import { createManualProgressRepository } from "../repositories/manual-progress.repository.js";
+import { createInventoryRepository } from "../repositories/inventory.repository.js";
 import { createMarketRepository } from "../repositories/market.repository.js";
 import { createProfileRepository } from "../repositories/profile.repository.js";
 import { createAccountService } from "../services/account.service.js";
 import { createGameDataService, type GameDataService } from "../services/game-data.service.js";
+import { createInventoryService } from "../services/inventory.service.js";
 import { createMarketService } from "../services/market.service.js";
 import { createWorldStateService } from "../services/world-state.service.js";
 import { createPlannerService } from "../services/planner.service.js";
@@ -69,6 +71,11 @@ export function createTestDependencies(options: TestDependencyOptions = {}): App
             planner: plannerService,
             gameData: gameDataService,
             ...(options.now ? { now: options.now } : {}),
+        }),
+        inventoryService: createInventoryService({
+            repository: createInventoryRepository(db),
+            gameData: gameDataService,
+            account: accountService,
         }),
     };
 }

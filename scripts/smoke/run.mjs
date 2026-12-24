@@ -182,9 +182,6 @@ try {
     d = await evaluate(`({ h1: document.querySelector('main h1')?.textContent, header: document.querySelector('header p.font-display')?.textContent, group: document.querySelector('header p.section-label')?.textContent, current: document.querySelector('#app-sidebar a[aria-current=page]')?.textContent, title: document.title, mainLabel: document.getElementById('main-content').getAttribute('aria-label') })`);
     check(`Route ${path}: page, header, active nav and title agree`, d.h1 === label && d.header === label && d.group === group && d.current === label && d.title === `${label} · ORIGIN COMPANION` && d.mainLabel === label, JSON.stringify(d));
   }
-  await go("/inventory");
-  d = await evaluate(`({ phase: document.querySelector('main [data-slot=card-title]')?.textContent, items: document.querySelectorAll('main ul li').length })`);
-  check("Upcoming module page states its planned phase and capabilities", /Phase 9/.test(d.phase) && d.items >= 3, JSON.stringify(d));
 
   const connectedAtStart = (await (await fetch(`${BASE}/api/account`)).json())?.data?.connected === true;
   await go("/");
@@ -555,6 +552,52 @@ try {
   const livePanel = await waitFor("[...document.querySelectorAll('main h3')].some((h) => h.textContent === 'Live activities') && !document.querySelector('main [aria-label=\"Loading live activities\"]')", 15000);
   d = await evaluate("({ items: document.querySelectorAll('main ul[aria-label=\"Relevant now\"] > li').length, link: !!document.querySelector('main a[href=\"/world-state\"]') })");
   check("Overview: live activities panel shows at most four highlights", livePanel && d.items >= 1 && d.items <= 4 && d.link, JSON.stringify(d));
+
+  // 17. Phase 9: Inventory, crafting plan and build basics (read-only: nothing is added or changed).
+  await viewport(1280, 900);
+  const gameDataReady = (await (await fetch(`${BASE}/api/codex/status`)).json())?.data?.available === true;
+  await go("/inventory");
+  const inventoryReady = await waitFor("[...document.querySelectorAll('main h2')].some((h) => h.textContent === 'What you have') || /Game data needed/.test(document.querySelector('main')?.textContent || '')", 10000);
+  d = await evaluate(`({
+    headings: [...document.querySelectorAll('main h2')].map((h) => h.textContent),
+    tabs: [...document.querySelectorAll('main [role=tab]')].map((t) => t.textContent),
+    note: [...document.querySelectorAll('main [role=status]')].some((el) => /Recorded by you/.test(el.textContent)),
+    picker: !!document.querySelector('main input[type=search]'),
+  })`);
+  check(
+    "Inventory: items tab explains manual tracking and offers a search",
+    inventoryReady && d.tabs.join(",") === "Items,Crafting plan" && (gameDataReady ? d.headings.includes("What you have") && d.note && d.picker : true),
+    JSON.stringify(d)
+  );
+  await shot("1280-inventory");
+  await clickSel("main [role=tab]:nth-child(2)");
+  const craftingReady = await waitFor("location.search.includes('tab=crafting') && ([...document.querySelectorAll('main h2')].some((h) => h.textContent === 'Crafting plan') || /Game data needed/.test(document.querySelector('main')?.textContent || ''))", 10000);
+  d = await evaluate(`({ search: location.search, notes: document.querySelectorAll('main ul.list-disc li').length, totals: !!document.querySelector('main dl') || /No crafting targets yet/.test(document.querySelector('main')?.textContent || '') })`);
+  check("Inventory: crafting tab shows the plan or its empty state, with the data caveats", craftingReady && (gameDataReady ? d.notes >= 2 && d.totals : true), JSON.stringify(d));
+  await shot("1280-inventory-crafting");
+  for (const [w, h] of [[375, 800], [320, 640]]) {
+    await viewport(w, h);
+    await sleep(600);
+    for (const path of ["/inventory", "/inventory?tab=crafting"]) {
+      await go(path);
+      await waitFor("!!document.querySelector('main h1')", 5000);
+      d = await evaluate("document.documentElement.scrollWidth - innerWidth");
+      check(`Inventory ${w}px ${path}: no horizontal overflow`, d <= 0, `overflow=${d}px`);
+    }
+  }
+  await viewport(1280, 900);
+  if (gameDataReady) {
+    await go(`/codex?${new URLSearchParams({ item: "/Lotus/Powersuits/Excalibur/Excalibur" })}`);
+    const guideShown = await waitFor("[...document.querySelectorAll('main article h3')].some((h) => h.textContent.startsWith('Build basics'))", 10000);
+    d = await evaluate(`({
+      heading: [...document.querySelectorAll('main article h3')].map((h) => h.textContent).find((t) => t.startsWith('Build basics')),
+      mods: document.querySelectorAll('main ul[aria-label="Core mods"] > li').length,
+      track: [...document.querySelectorAll('main article button, main article a')].some((el) => /Track in inventory|In your inventory/.test(el.textContent)),
+      craft: [...document.querySelectorAll('main article button, main article a')].some((el) => /Add to crafting plan|In crafting plan/.test(el.textContent)),
+    })`);
+    check("Codex: Excalibur shows build basics and inventory/crafting actions", guideShown && d.heading === "Build basics · Warframe" && d.mods >= 4 && d.track && d.craft, JSON.stringify(d));
+    await shot("1280-codex-build-basics");
+  }
 } catch (err) {
   check("smoke script ran to completion", false, String((err && err.stack) || err));
 } finally {

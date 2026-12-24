@@ -155,7 +155,7 @@ export const navItems: readonly NavItem[] = [
     group: "knowledge-tools",
     mobileTab: false,
     description:
-      "Automatic evidence where available plus manual tracking of equipment and resources.",
+      "Items and resources you record yourself, a crafting planner and what your recipes still need.",
   },
   {
     id: "settings",

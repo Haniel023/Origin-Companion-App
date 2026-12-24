@@ -597,7 +597,58 @@ Verification (2026-12-19):
   - two alerts (Gift From The Lotus), Baro arriving at Kronia Relay, Circuit choices, Teshin's Rifle Riven Mod (Steel Path confirmed for the connected account), Sortie (The War Within inferred), Nightwave, and cycles projected forward.
 - `npm run smoke`: 113/113 passed with no console errors and no live account requests.
   - New section 16 checks the page, 375px and 320px layouts and the Overview panel.
-  - The upcoming-page check now uses Inventory (Phase 9).
+  - The upcoming-page check now used Inventory (removed in Phase 9).
+
+## Phase 9 — Advanced tools (implemented 2026-12-24)
+
+### Evidence and honesty
+
+- Warframe's public profile does not list what an account owns. The inventory therefore holds **only what you enter**.
+- The page shows how many items the last profile sync lists with mastery XP, and says this is history, not ownership.
+- Build basics mark a mod "In your inventory" only when you recorded it. Otherwise it shows "Not recorded", never "missing".
+
+### Rules
+
+- **Recipes** come from the WFCD game data already stored for the Codex (no new upstream requests).
+  - WFCD lists each item's own recipe only. Part blueprints (a Warframe's Chassis, a weapon's Barrel) are ingredients to obtain; what they cost to build is not in the data.
+  - Below the target, only equipment used as an ingredient (a weapon inside another weapon) is expanded. Resources that also have a blueprint, such as Orokin Cells (50,000 Alloy Plate, Nano Spores and 25,000 Salvage in the data), stay ingredients; planning one on its own opens its recipe.
+  - Generic part names from the data ("Chassis", "Blueprint") are shown with their item's name ("Excalibur Chassis").
+  - Crafts round up by the recipe's output quantity; credits add up over the tree; foundry time is each step plus its slowest ingredient (parallel builds). Expansion stops at depth 6 and on loops.
+  - Requirements combine all targets, compare with recorded quantities and list the three best drop sources by chance.
+- **Build basics** (Warframes, rifles/bows/snipers/launchers, shotguns, pistols, melee) are fixed, general rules:
+  - principles per kind, plus a line on whether the item's own critical or status chance (20% threshold) favours crit or status;
+  - a curated core mod list. Only mods found in the game data are shown, with their max-rank effect from the data. When several entries share a name, the one for this class that is not a beginner variant, with the highest rank, is chosen.
+  - Links to the Warframe Wiki pages on Mods, Damage and Forma. They are not tuned builds for the specific item.
+- **Limits:** 2,000 inventory entries, 25 crafting targets, quantities 0–10,000,000 (0 removes), target counts 0–99.
+
+### What exists
+
+- **Database:** migration `20261224141346_inventory` adds `inventory_items` and `craft_targets` (local, manual data only).
+- **API:**
+  - `GET /api/inventory` and `PUT /api/inventory/items`;
+  - `GET`/`PUT /api/inventory/crafting`;
+  - `GET /api/inventory/build-guide?id=`.
+  
+  Writes need the game data (400 otherwise) and a known item (404 otherwise).
+- **Inventory page** (`/inventory`), with Items and Crafting plan tabs (`?tab=crafting`):
+  - Items: game data search to add, quantity editing, remove, the evidence note;
+  - Crafting plan: search to add, per-target count and recipe tree, total credits, longest foundry time, combined ingredients with have/missing, sources and inline quantity editing, data caveats.
+- **Codex item view:** "Track in inventory" and "Add to crafting plan" (craftable items only), which turn into links once added; a "Build basics" section for supported Warframes and weapons.
+- The unused upcoming-module placeholder was removed; every route now has its page.
+
+### Tests
+
+- Server, 273 tests (16 new):
+  - engines: nested recipes, credits and slowest path, resource recipes only as targets, part naming, output-quantity rounding, unknown items and loops, combined requirements, lenient parsing, guide kinds, mod choice, stat advice, guide assembly;
+  - service and routes: manual tracking and removal with the profile note, validation, game data required, crafting plan totals and missing counts, unknown items and bad counts, build guide with owned marks and unsupported items.
+- Client, 94 tests (5 new): adding, editing and removing items with the evidence note, game data required, crafting plan totals and ingredients, foundry time formatting, Codex build basics and adding to the plan.
+
+### Verification (2026-12-24)
+
+- `npm run typecheck`, `npm run lint -w client`, `npm run build` and `npm test` pass.
+- The migration was applied to the dev database with `npm run db:deploy -w server` (additive: two new tables), after a copy of the database was saved outside the repository.
+- Live game data: build guides for Excalibur, Braton, Strun, Lato and Skana list real mods and effects. Crafting plans for Excalibur, two Bratons and Forma were checked on a **copy** of the dev database, so nothing was added to your inventory or plan.
+- `npm run smoke`: 119/119 passed with no console errors and no live account requests. New section 17 (read-only) checks both tabs, 375px and 320px layouts and Excalibur's build basics and Codex actions. The old upcoming-page check was removed.
 
 ## Known gaps (scheduled)
 
@@ -608,5 +659,6 @@ Verification (2026-12-19):
 - Item names and families fall back to identifier inference when game data has not been downloaded or an item is not in WFCD. Syndicate names come from a curated map plus, once game data is updated, the WFCD reference table.
 - Mastery ranks above 30 and the Steel Path tier mapping are unverified (see Phase 4); per-node mastery values are not in the game data, so total mastery is only shown as a lower bound.
 - WFCD relic reward rarity labels are shown as published; some refinements list rarities that do not match their chances.
+- Crafting plans cannot show what Warframe and weapon parts cost to build (not in WFCD), and build basics are general rules, not item-specific builds. The inventory is manual only.
 - Production hosting must serve `index.html` for client routes (history fallback) when deployment is designed.
 - TypeScript differs per workspace: client 6.0.3, server and shared 7.0.2. Align deliberately later.
