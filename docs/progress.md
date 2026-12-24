@@ -532,10 +532,77 @@ Verification (2026-12-19):
   - New section 15 searches the local list, opens one item (at most two read-only warframe.market requests, cached by the server) and checks 375px and 320px layouts.
   - The upcoming-page check now uses World State (Phase 8).
 
+## Phase 8 — World state (implemented 2026-12-24)
+
+### Data source
+
+- **WarframeStat.us** `https://api.warframestat.us/pc/?language=en` (WFCD, MIT): the game's public world state, parsed by the community. Checked 2026-12-24: HTTP 200, about 180 KB, Cloudflare `Cache-Control: max-age=120`.
+  - No rate limit or usage terms were found in its docs or by search. The app asks it at most once a minute and normally every two minutes while someone is looking.
+- **The source can lag.** During the check its own timestamp was about 100 minutes old, so every fissure had already ended.
+  - The app shows the source timestamp and marks data older than 30 minutes as "Behind".
+  - It hides anything that has ended.
+  - It carries open-world cycles forward from their usual lengths for up to 12 hours, marked "estimated". The lengths were checked against the source: Cetus/Cambion 100+50 min, Orb Vallis 6m40s+20 min, Zariman 2×150 min, Earth 2×4 h, Duviri five 2-hour moods.
+- **Official endpoint not used:** `content.warframe.com/dynamic/worldState.php` now answers 404. The official world state would need its own parser and language tables, and the adapter can be swapped later.
+- **Arbitration** is reported as unavailable: the source returns an expired placeholder.
+
+### Rules
+
+- **Validation:** each section is validated on its own, and malformed entries are skipped. Sections that are missing or fail are listed as "Not in the current data".
+- **Naming:**
+  - node tags the source leaves unnamed (e.g. `TauNode124`) are named from the WFCD reference table in the local game data;
+  - internal faction keys (`FC_…`) are made readable.
+- **Access comes from roadmap evidence:**
+  - Sortie: The War Within;
+  - Archon Hunt: The New War;
+  - Steel Path: every Star Chart node;
+  - Circuit and Duviri: The Duviri Paradox;
+  - Void Storms: Rising Tide;
+  - Cambion Drift: Heart of Deimos;
+  - Zariman: Angels of the Zariman.
+  
+  Each shows as Unlocked, Locked or Not confirmed. Other activities show no badge (no requirement tracked).
+- **Spoilers:** the Archon Hunt is hidden (boss and missions) while the roadmap hides spoilers. Requirement names that the spoiler setting hides are replaced.
+- **"Relevant now"** uses fixed rules:
+  - order: alerts and events, Baro (here, or arriving within 3 days), Archon Hunt, Circuit, Teshin's Steel Path offer (only when Steel Path is confirmed), Sortie, Nightwave, then a fissure summary (Steel Path fissures when unlocked);
+  - activities confirmed locked are left out of the list but still shown in their sections.
+- **Stored copy:**
+  - The last good copy is stored in SQLite (`worldstate.snapshot`), served after a restart, and kept when an update fails, with the error shown.
+  - A 429 starts a backoff from `Retry-After`.
+  - Manual "Check now" is limited to once a minute.
+
+### What exists
+
+- **API:** `GET /api/world-state` and `POST /api/world-state/refresh` (6/min, 1-minute spacing; 429 with `Retry-After`).
+- **World State page** (`/world-state`):
+  - "Relevant now" with kind badges and time left, plus a data card (freshness, stale warning, Check now, attribution, unavailable sections);
+  - Void Fissures with Normal, Steel Path and Void Storm tabs (Steel Path first when unlocked);
+  - Sortie, Archon Hunt, The Circuit, Steel Path Honors, Baro Ki'Teer, alerts/events/invasions, Nightwave and open-world cycles.
+  
+  Countdowns update every 15 s.
+- **Overview:** a Live activities panel (top four highlights) replaces the placeholder in both the connected and connect-account views. The connect-account panel group is now titled "At a glance".
+
+### Tests
+
+- Server, 257 tests (23 new):
+  - engine: sections, ended entries, node naming, spoiler hiding, malformed documents, cycle projection and limits, access labels, highlight order and locked activities;
+  - source: fixed URL, errors and 429;
+  - service and routes: two-minute cache, failure fallback with stale flag, no copy, wrong format, restart from storage, old source data, refresh limit and backoff, access from the roadmap with the spoiler toggle.
+- Client, 89 tests (6 new): formatting, the full page, stale warning, unavailable state, Check now spacing, and the Overview panel limit.
+
+### Verification (2026-12-24)
+
+- `npm run typecheck`, `npm run lint -w client`, `npm run build` and `npm test` pass.
+- Live through the dev server:
+  - the source data was 1 h 47 min old;
+  - two alerts (Gift From The Lotus), Baro arriving at Kronia Relay, Circuit choices, Teshin's Rifle Riven Mod (Steel Path confirmed for the connected account), Sortie (The War Within inferred), Nightwave, and cycles projected forward.
+- `npm run smoke`: 113/113 passed with no console errors and no live account requests.
+  - New section 16 checks the page, 375px and 320px layouts and the Overview panel.
+  - The upcoming-page check now uses Inventory (Phase 9).
+
 ## Known gaps (scheduled)
 
+- World state is PC only and depends on WarframeStat.us, which can lag behind the game; Arbitrations are not available from it.
 - warframe.market's API terms and current rate limits could not be read automatically (see Phase 7). Closed-order history depends on the older v1 statistics endpoint.
-
 - The live profile lookup works for a PC account connected through the app (connected 2026-12-19; launch syncs succeed). Console platforms are not supported, and the endpoint remains undocumented.
 - The objective catalog is small and curated, and the score weights are unvalidated proposals. Quest progress is manual or inferred, never read from the profile.
 - Item names and families fall back to identifier inference when game data has not been downloaded or an item is not in WFCD. Syndicate names come from a curated map plus, once game data is updated, the WFCD reference table.

@@ -3,7 +3,6 @@ import { Link } from "react-router";
 import {
   CalendarClock,
   FileJson,
-  Radar,
   RefreshCw,
   Settings,
   ShieldCheck,
@@ -25,6 +24,7 @@ import { SyncStatusPanel } from "@/features/account/SyncStatusPanel";
 import { useAccountState, useProfileView } from "@/features/account/use-account";
 import { SessionPlanPanel } from "@/features/assistant/SessionPlanPanel";
 import { NextObjectivePanel } from "@/features/planner/NextObjectivePanel";
+import { LiveActivitiesPanel } from "@/features/world-state/LiveActivitiesPanel";
 
 export default function OverviewPage() {
   const account = useAccountState();
@@ -110,7 +110,7 @@ function ConnectOverview() {
 
       <section aria-labelledby="overview-panels-heading" className="space-y-4">
         <h2 id="overview-panels-heading" className="section-label">
-          Available after connecting
+          At a glance
         </h2>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -128,7 +128,7 @@ function ConnectOverview() {
             description="Fit objectives into 30 to 180 minutes; connecting your account makes the plan personal."
             to="/assistant"
           />
-          <OverviewPanel icon={Radar} title="Live activities" status="Phase 8" description="Fissures, sorties and other activities relevant to you." />
+          <LiveActivitiesPanel />
           <OverviewPanel icon={RefreshCw} title="Sync status" status="Never synced" description="Last successful sync and refresh cooldown." />
         </div>
       </section>
@@ -177,7 +177,7 @@ function ConnectedOverview({ state }: { state: AccountState }) {
         <div className="grid grid-cols-1 gap-4">
           <NextObjectivePanel />
           <SessionPlanPanel />
-          <OverviewPanel icon={Radar} title="Live activities" status="Phase 8" description="Relevant fissures, sorties and rotations arrive in Phase 8." />
+          <LiveActivitiesPanel />
         </div>
       </div>
 

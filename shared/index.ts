@@ -34,3 +34,4 @@ export type * from "./types/codex.js";
 export type * from "./types/progression.js";
 export type * from "./types/planner.js";
 export type * from "./types/market.js";
+export type * from "./types/world-state.js";

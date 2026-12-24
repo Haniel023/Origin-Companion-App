@@ -182,9 +182,9 @@ try {
     d = await evaluate(`({ h1: document.querySelector('main h1')?.textContent, header: document.querySelector('header p.font-display')?.textContent, group: document.querySelector('header p.section-label')?.textContent, current: document.querySelector('#app-sidebar a[aria-current=page]')?.textContent, title: document.title, mainLabel: document.getElementById('main-content').getAttribute('aria-label') })`);
     check(`Route ${path}: page, header, active nav and title agree`, d.h1 === label && d.header === label && d.group === group && d.current === label && d.title === `${label} · ORIGIN COMPANION` && d.mainLabel === label, JSON.stringify(d));
   }
-  await go("/world-state");
+  await go("/inventory");
   d = await evaluate(`({ phase: document.querySelector('main [data-slot=card-title]')?.textContent, items: document.querySelectorAll('main ul li').length })`);
-  check("Upcoming module page states its planned phase and capabilities", /Phase 8/.test(d.phase) && d.items >= 3, JSON.stringify(d));
+  check("Upcoming module page states its planned phase and capabilities", /Phase 9/.test(d.phase) && d.items >= 3, JSON.stringify(d));
 
   const connectedAtStart = (await (await fetch(`${BASE}/api/account`)).json())?.data?.connected === true;
   await go("/");
@@ -523,6 +523,38 @@ try {
     check("Market 320px: no horizontal overflow", d <= 0, `overflow=${d}px`);
     await viewport(1280, 900);
   }
+
+  // 16. Phase 8: World State. One read-only request to WarframeStat.us at most every two minutes
+  // (server cache); "Check now" is not pressed.
+  await viewport(1280, 900);
+  await go("/world-state");
+  const worldReady = await waitFor("!!document.querySelector('main #fissures') || /World state unavailable/.test(document.querySelector('main')?.textContent || '')", 20000);
+  d = await evaluate(`({
+    available: !!document.querySelector('main #fissures'),
+    headings: [...document.querySelectorAll('main h2')].map((h) => h.textContent),
+    highlights: document.querySelectorAll('main ul[aria-label="Relevant now"] > li').length,
+    freshness: [...document.querySelectorAll('main [data-slot=badge]')].map((b) => b.textContent).some((t) => t === 'Current' || t === 'Behind'),
+    tabs: document.querySelectorAll('main #fissures [role=tab]').length,
+  })`);
+  check(
+    "World State: highlights, freshness and every section render",
+    worldReady && d.available && ["Relevant now", "Data", "Void Fissures", "Open-world cycles", "Steel Path Honors", "The Circuit"].every((h) => d.headings.includes(h)) && d.headings.some((h) => h.startsWith("Nightwave")) && d.headings.some((h) => h.startsWith("Sortie")) && d.highlights >= 1 && d.freshness && d.tabs === 3,
+    JSON.stringify(d)
+  );
+  await shot("1280-world-state");
+  await viewport(375, 800);
+  await sleep(600);
+  d = await evaluate("document.documentElement.scrollWidth - innerWidth");
+  check("World State 375px: no horizontal overflow", d <= 0, `overflow=${d}px`);
+  await shot("375-world-state");
+  await viewport(320, 640);
+  d = await evaluate("document.documentElement.scrollWidth - innerWidth");
+  check("World State 320px: no horizontal overflow", d <= 0, `overflow=${d}px`);
+  await viewport(1280, 900);
+  await go("/");
+  const livePanel = await waitFor("[...document.querySelectorAll('main h3')].some((h) => h.textContent === 'Live activities') && !document.querySelector('main [aria-label=\"Loading live activities\"]')", 15000);
+  d = await evaluate("({ items: document.querySelectorAll('main ul[aria-label=\"Relevant now\"] > li').length, link: !!document.querySelector('main a[href=\"/world-state\"]') })");
+  check("Overview: live activities panel shows at most four highlights", livePanel && d.items >= 1 && d.items <= 4 && d.link, JSON.stringify(d));
 } catch (err) {
   check("smoke script ran to completion", false, String((err && err.stack) || err));
 } finally {

@@ -7,6 +7,7 @@ import healthRoutes from "./health.routes.js";
 import { createMarketRouter } from "./market.routes.js";
 import { createPlannerRouter } from "./planner.routes.js";
 import { createProgressionRouter } from "./progression.routes.js";
+import { createWorldStateRouter } from "./world-state.routes.js";
 
 export function createApiRouter(deps: AppDependencies): Router {
     const router = Router();
@@ -17,6 +18,7 @@ export function createApiRouter(deps: AppDependencies): Router {
     router.use("/progression", createProgressionRouter(deps.progressionService));
     router.use("/planner", createPlannerRouter(deps.plannerService));
     router.use("/market", createMarketRouter(deps.marketService));
+    router.use("/world-state", createWorldStateRouter(deps.worldStateService));
 
     return router;
 }
