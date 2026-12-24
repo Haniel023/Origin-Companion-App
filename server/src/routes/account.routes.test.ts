@@ -4,40 +4,12 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../app.js";
 import { db } from "../config/database.js";
 import { parseProfileDocument } from "../integrations/warframe-profile/profile-document.js";
-import { createRequestGuard } from "../integrations/warframe-profile/request-guard.js";
-import { createAppSettingRepository } from "../repositories/app-setting.repository.js";
-import { createProfileRepository } from "../repositories/profile.repository.js";
-import { createGameItemRepository } from "../repositories/game-item.repository.js";
-import { createManualProgressRepository } from "../repositories/manual-progress.repository.js";
-import { createAccountService } from "../services/account.service.js";
-import { createGameDataService } from "../services/game-data.service.js";
-import { createProgressionService } from "../services/progression.service.js";
-import { fixtureDataset } from "../test/fixtures/wfcd.js";
 import { SAMPLE_ACCOUNT_ID, sampleProfileJson } from "../test/fixtures/profile.js";
+import { createTestDependencies } from "../test/test-dependencies.js";
 
-const settings = createAppSettingRepository(db);
 const fetchProfile = vi.fn(async () => parseProfileDocument(sampleProfileJson()));
 
-const gameDataService = createGameDataService({
-    items: createGameItemRepository(db),
-    settings,
-    source: { fetchDataset: async () => fixtureDataset() },
-});
-const accountService = createAccountService({
-    profiles: createProfileRepository(db),
-    settings,
-    source: { fetchProfile },
-    guard: createRequestGuard(settings),
-});
-const app = createApp({
-    gameDataService,
-    accountService,
-    progressionService: createProgressionService({
-        account: accountService,
-        gameData: gameDataService,
-        manual: createManualProgressRepository(db),
-    }),
-});
+const app = createApp(createTestDependencies({ profileSource: { fetchProfile } }));
 
 beforeEach(async () => {
     fetchProfile.mockClear();

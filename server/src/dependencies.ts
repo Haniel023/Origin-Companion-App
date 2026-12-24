@@ -9,6 +9,7 @@ import { createManualProgressRepository } from "./repositories/manual-progress.r
 import { createProfileRepository } from "./repositories/profile.repository.js";
 import { createAccountService, type AccountService } from "./services/account.service.js";
 import { createGameDataService, type GameDataService } from "./services/game-data.service.js";
+import { createPlannerService, type PlannerService } from "./services/planner.service.js";
 import { createProgressionService, type ProgressionService } from "./services/progression.service.js";
 
 /** Services the HTTP layer depends on; tests substitute their own. */
@@ -16,6 +17,7 @@ export interface AppDependencies {
     accountService: AccountService;
     gameDataService: GameDataService;
     progressionService: ProgressionService;
+    plannerService: PlannerService;
 }
 
 export function createDefaultDependencies(): AppDependencies {
@@ -34,13 +36,13 @@ export function createDefaultDependencies(): AppDependencies {
         metadata: gameDataService,
     });
 
+    const manual = createManualProgressRepository(db);
+    const progressionService = createProgressionService({ account: accountService, gameData: gameDataService, manual });
+
     return {
         gameDataService,
         accountService,
-        progressionService: createProgressionService({
-            account: accountService,
-            gameData: gameDataService,
-            manual: createManualProgressRepository(db),
-        }),
+        progressionService,
+        plannerService: createPlannerService({ progression: progressionService, manual, settings }),
     };
 }

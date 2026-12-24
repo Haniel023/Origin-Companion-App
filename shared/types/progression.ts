@@ -5,7 +5,7 @@
 import type { Evidence } from "./account.js";
 
 /** Kinds of manual progress a player can record. */
-export type ManualProgressKind = "item" | "node" | "node-steel-path" | "quest";
+export type ManualProgressKind = "item" | "node" | "node-steel-path" | "quest" | "objective";
 
 export type ManualItemStatus = "mastered" | "not-mastered";
 export type ManualNodeStatus = "complete" | "incomplete";

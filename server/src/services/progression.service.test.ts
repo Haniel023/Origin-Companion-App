@@ -3,16 +3,9 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 
 import { createApp } from "../app.js";
 import { db } from "../config/database.js";
-import { createRequestGuard } from "../integrations/warframe-profile/request-guard.js";
-import { createAppSettingRepository } from "../repositories/app-setting.repository.js";
-import { createGameItemRepository } from "../repositories/game-item.repository.js";
-import { createManualProgressRepository } from "../repositories/manual-progress.repository.js";
-import { createProfileRepository } from "../repositories/profile.repository.js";
 import { sampleProfileJson } from "../test/fixtures/profile.js";
 import { fixtureDataset } from "../test/fixtures/wfcd.js";
-import { createAccountService } from "./account.service.js";
-import { createGameDataService } from "./game-data.service.js";
-import { createProgressionService } from "./progression.service.js";
+import { createTestDependencies } from "../test/test-dependencies.js";
 
 const QUEST = "/Lotus/Types/Keys/SampleQuest/SampleQuestKeyChain";
 
@@ -38,31 +31,9 @@ function progressionDataset() {
     };
 }
 
-const settings = createAppSettingRepository(db);
-
 function setup() {
-    const gameDataService = createGameDataService({
-        items: createGameItemRepository(db),
-        settings,
-        source: { fetchDataset: async () => progressionDataset() },
-    });
-    const accountService = createAccountService({
-        profiles: createProfileRepository(db),
-        settings,
-        source: null,
-        guard: createRequestGuard(settings),
-        metadata: gameDataService,
-    });
-    const app = createApp({
-        gameDataService,
-        accountService,
-        progressionService: createProgressionService({
-            account: accountService,
-            gameData: gameDataService,
-            manual: createManualProgressRepository(db),
-        }),
-    });
-    return { app, gameDataService, accountService };
+    const deps = createTestDependencies({ gameDataSource: { fetchDataset: async () => progressionDataset() } });
+    return { app: createApp(deps), gameDataService: deps.gameDataService, accountService: deps.accountService };
 }
 
 async function withData() {

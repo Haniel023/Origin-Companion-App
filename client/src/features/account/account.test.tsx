@@ -97,6 +97,18 @@ describe("connected account", () => {
     expect(JSON.parse(sync?.body ?? "{}")).toEqual({ trigger: "launch" });
   });
 
+  it("skips the launch sync while the cooldown is still running", async () => {
+    const api = mockApi({
+      "GET /api/account": () => ok(connectedState({ nextAllowedAt: new Date(Date.now() + 3_600_000).toISOString() })),
+      "GET /api/account/profile": () => ok(PROFILE_VIEW),
+    });
+    renderApp("/");
+
+    await screen.findByText("Welcome back, SampleTenno.");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(api.calls().filter((r) => r.path === "/api/account/sync")).toHaveLength(0);
+  });
+
   it("does not launch-sync imported accounts and explains how to update them", async () => {
     const state = connectedState({ liveSyncAvailable: false });
     const api = mockApi({

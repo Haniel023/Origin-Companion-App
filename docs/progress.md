@@ -334,9 +334,70 @@ Verification (2026-12-19):
   - New section 12 checks the Mastery checklist, expanding a region, the Steel Path mode and its notice, the quest list with hidden descriptions, and 320px overflow. It writes no manual entries.
   - The upcoming-page check now uses Roadmap (Phase 5).
 
+## Phase 5 — Recommendation engine (implemented 2026-12-24)
+
+### Rules
+
+- **Objectives** (`engines/planner/catalog.ts`): 29 curated objectives across nine tracks (story, Star Chart, combat power, mastery, factions, Operator, special systems, economy, endgame).
+  - Each has why, how, prerequisites, completion condition, effort range, impact, alternatives, sources (Warframe Wiki pages) and a spoiler level.
+  - Two more kinds are built from your data: "Finish <region>" for started core regions, and "Finish levelling N items in progress".
+  - The catalog is deliberately small and conservative. Game requirements change, so every objective links its sources and the dialog says to check them.
+- **Conditions** (`engines/planner/conditions.ts`) are met, unmet or unknown, each with evidence. Kinds: Mastery Rank, quest log status, another objective, regions complete, Steel Path records, junction count, syndicate rank, intrinsic ranks, items in progress, an item type levelled, "any of", and manual.
+  - Unknown is never treated as unmet. Missing quest data, missing game data and no profile all read as unknown.
+- **Junction requirements** (Warframe Wiki junction pages, read 2026-12-24): all 13 junctions need Once Awake (Mars), Heart of Deimos (Jupiter), The Archwing (Saturn), Natah (Neptune), The Second Dream (Pluto), The War Within (Eris) and The Rising Tide (Sedna). Venus and Mercury need The Teacher and Vox Solaris, which the catalog does not track. Completing every node requires all junctions.
+- **Inference:** a finished objective implies its direct objective requirements were met. Those become "Done (implied)" with inferred evidence, repeatedly until nothing changes.
+  - Example: Steel Path records → Star Chart complete → all junctions → the seven quests above.
+  - Only unknown requirements are inferred. A quest you set to "Not started", or unmet profile evidence, is never overridden.
+  - "Finish <region>" also counts as done once the whole Star Chart is, because missing node records are common.
+- **Status, in order:** dismissed (your choice), completed, blocked (an unmet requirement or a requirement loop), actionable.
+- **Score** (actionable only, 0–100) = impact × 3.5 + readiness × 2.5 + goal relevance × 2 + urgency + ease, each 0–10. These are the CLAUDE.md starting weights, not validated.
+  - Readiness counts unknown requirements as half met.
+  - Goal relevance: no goals 5, first goal 10, other goals 7, no match 2.
+  - Ease comes from the effort midpoint. Urgency is 0 until time-limited content exists (Phase 8).
+  - Ties break by impact, then id.
+- **Recommendations:** the top five actionable objectives. Tracks are ordered by dependency (requirements first), then impact. Cycles are detected and reported.
+- **Spoiler protection** is on by default. Level 2 objectives (Archon Hunts, Focus) show a placeholder title, why, how, completion and sources until completed. Level 1 objectives only name quests.
+
+### What exists
+
+- **API** (`/api/planner`): `GET /roadmap` and `GET /preferences`, plus `PUT /preferences`, which is partial and strict, takes up to three different goal tracks and hideSpoilers, and is limited to 60/min. Preferences are stored in `AppSetting` (`planner.preferences`).
+- **Objective corrections** reuse `PUT /api/progression/manual` with kind `objective`, status `complete` or `dismissed`, or null to clear it. Keys must be a catalog id or a generated id. They survive syncs and disconnects like other manual progress.
+- **Roadmap page** (`/roadmap`):
+  - Ready, blocked, done and dismissed counts.
+  - "Recommended next", showing score, effort range, readiness, goal match, details, mark complete and dismiss.
+  - Focus goals (pick up to three, ordered) and the spoiler toggle.
+  - "To verify": tasks that would turn unknown requirements into known ones, linking to the quest log or account settings.
+  - Tracks as expandable cards, a restorable dismissed list, and "How ranking works".
+  - An objective dialog with requirements and their evidence, completion, score breakdown, alternatives, unlocks, sources and actions. It is deep-linkable as `?objective=<id>`.
+- **Overview:** the connected Overview shows the top recommendation with a link to its details. The connect-account Overview links to the Roadmap.
+- **Star Chart tabs** follow `?tab=quests`, so verification tasks can open the quest log.
+- **Launch sync:** the client now skips the launch sync request while the known cooldown runs, instead of asking the server on every page load.
+
+### Tests
+
+- Server, 197 tests (29 new):
+  - Engine: catalog integrity, conditions, readiness, ease, goals, cycles, blocking, manual precedence, inference without overriding explicit evidence, region completion via the Star Chart, spoiler masking, tracks and generated objectives.
+  - Service and routes against SQLite: no data, an imported profile, blocking at MR 1, the spoiler toggle, preference validation, and objective complete, dismiss and clear.
+- Client, 70 tests (7 new): recommendation order and dialog, following an unlock, deep link, marking complete, restore, goals and spoilers, the three-goal limit, error and retry, the Overview next objective, and skipping the launch sync during cooldown.
+
+### Verification (2026-12-24)
+
+- `npm run typecheck`, `npm run lint -w client`, `npm run build` and `npm test` pass.
+- Game data was refreshed in the app, which stored the reference tables: items `a4ee621`, reference `80675d2`. Mission types and factions now appear on the Star Chart.
+- The roadmap was checked against the connected account in the dev database. That account is Steel Path-capable at MR 12. The checks cover aggregate output only, and no identifiers are recorded here.
+  - Before inference, its top recommendation was the opening quest.
+  - After inference and the junction requirements, the top five were Arbitrations, The New War, a Focus school, Galvanized Chamber and a Kuva Lich, with 15 objectives done (most of them implied).
+- `npm run smoke`: 101/101 passed with no console errors.
+  - The account flow (section 10) was skipped because an account is connected.
+  - The Overview check now covers the connected state when an account exists.
+  - New section 13 checks the Roadmap sections, the details dialog with its URL, Escape, the 320px dialog and track layout. It writes no preferences or manual entries.
+  - The upcoming-page check now uses Assistant (Phase 6).
+  - **The harness now answers live account requests itself** (`/api/account/sync` and `/connect`), so a smoke run never reaches Warframe's servers. An earlier run that day sent one launch sync for the connected account before this guard existed, and it succeeded.
+
 ## Known gaps (scheduled)
 
-- The live profile lookup is untested against the real endpoint (see Phase 2). Console platforms are not supported.
+- The live profile lookup works for a PC account connected through the app (connected 2026-12-19; launch syncs succeed). Console platforms are not supported, and the endpoint remains undocumented.
+- The objective catalog is small and curated, and the score weights are unvalidated proposals. Quest progress is manual or inferred, never read from the profile.
 - Item names and families fall back to identifier inference when game data has not been downloaded or an item is not in WFCD. Syndicate names come from a curated map plus, once game data is updated, the WFCD reference table.
 - Mastery ranks above 30 and the Steel Path tier mapping are unverified (see Phase 4); per-node mastery values are not in the game data, so total mastery is only shown as a lower bound.
 - WFCD relic reward rarity labels are shown as published; some refinements list rarities that do not match their chances.

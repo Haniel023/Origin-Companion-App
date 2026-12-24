@@ -12,7 +12,8 @@
 // disconnects it. It runs only when no account is connected in the dev
 // database, and it never performs a live Warframe lookup. The Codex checks
 // (section 11) never start a game data download; with no data stored they
-// check the empty state only.
+// check the empty state only. Live account requests (connect and sync) are
+// answered by the harness, so a smoke run never reaches Warframe's servers.
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -181,15 +182,25 @@ try {
     d = await evaluate(`({ h1: document.querySelector('main h1')?.textContent, header: document.querySelector('header p.font-display')?.textContent, group: document.querySelector('header p.section-label')?.textContent, current: document.querySelector('#app-sidebar a[aria-current=page]')?.textContent, title: document.title, mainLabel: document.getElementById('main-content').getAttribute('aria-label') })`);
     check(`Route ${path}: page, header, active nav and title agree`, d.h1 === label && d.header === label && d.group === group && d.current === label && d.title === `${label} · ORIGIN COMPANION` && d.mainLabel === label, JSON.stringify(d));
   }
-  await go("/roadmap");
+  await go("/assistant");
   d = await evaluate(`({ phase: document.querySelector('main [data-slot=card-title]')?.textContent, items: document.querySelectorAll('main ul li').length })`);
-  check("Upcoming module page states its planned phase and capabilities", /Phase 5/.test(d.phase) && d.items >= 3, JSON.stringify(d));
+  check("Upcoming module page states its planned phase and capabilities", /Phase 6/.test(d.phase) && d.items >= 3, JSON.stringify(d));
 
+  const connectedAtStart = (await (await fetch(`${BASE}/api/account`)).json())?.data?.connected === true;
   await go("/");
-  d = await evaluate(`({ heading: document.getElementById('connect-account-heading')?.textContent, badge: [...document.querySelectorAll('main [data-slot=badge]')].map(b => b.textContent), panels: [...document.querySelectorAll('main h3')].map(h => h.textContent) })`);
-  check("Overview: connect-account state, no player data", d.heading === "Connect your Warframe account" && d.badge.includes("No account connected") && d.panels.join(",") === "Next objective,Session plan,Live activities,Sync status", JSON.stringify(d));
-  await shot("1280-overview-connect");
-  await clickSel('main a[href="/settings"]');
+  if (!connectedAtStart) {
+    d = await evaluate(`({ heading: document.getElementById('connect-account-heading')?.textContent, badge: [...document.querySelectorAll('main [data-slot=badge]')].map(b => b.textContent), panels: [...document.querySelectorAll('main h3')].map(h => h.textContent) })`);
+    check("Overview: connect-account state, no player data", d.heading === "Connect your Warframe account" && d.badge.includes("No account connected") && d.panels.join(",") === "Next objective,Session plan,Live activities,Sync status", JSON.stringify(d));
+    await shot("1280-overview-connect");
+    await clickSel('main a[href="/settings"]');
+  } else {
+    // An account is already connected in this database: check the connected Overview instead (no data is changed).
+    const panel = await waitFor("[...document.querySelectorAll('main a')].some((a) => a.getAttribute('href')?.startsWith('/roadmap'))", 8000);
+    d = await evaluate(`({ connectForm: !!document.getElementById('connect-account-heading'), headings: [...document.querySelectorAll('main h2, main h3')].map((h) => h.textContent) })`);
+    check("Overview (connected): next objective and sync status, no connect form", panel && !d.connectForm && d.headings.includes("Next objective") && d.headings.includes("Sync status"), JSON.stringify(d));
+    await shot("1280-overview-connected");
+    await clickSel('#app-sidebar a[href="/settings"]');
+  }
   await waitFor("location.pathname === '/settings' && !!document.getElementById('account')", 5000);
   d = await evaluate(`({ path: location.pathname, account: !!document.getElementById('account'), focus: document.activeElement?.id, devLink: !!document.querySelector('main a[href="/dev/design-system"]') })`);
   check("Overview: Account settings link opens Settings; focus moves to main", d.path === "/settings" && d.account && d.focus === "main-content", JSON.stringify(d));
@@ -218,16 +229,13 @@ try {
   // Route error boundary: fail the Assistant page chunk.
   await go("/");
   const errBefore = consoleIssues.length;
-  await send("Fetch.enable", { patterns: [{ urlPattern: "*AssistantPage*" }] });
-  const chunkFailer = (ev) => { const m = JSON.parse(ev.data); if (m.method === "Fetch.requestPaused") send("Fetch.failRequest", { requestId: m.params.requestId, errorReason: "ConnectionRefused" }); };
-  b.ws.addEventListener("message", chunkFailer);
+  const restoreChunk = await b.failRequests("*AssistantPage*");
   await clickSel('#app-sidebar a[href="/assistant"]');
   const shown = await waitFor("/failed to load/i.test(document.querySelector('main [role=alert]')?.textContent || '')", 8000);
   d = await evaluate(`({ alert: document.querySelector('main [role=alert] h3')?.textContent, sidebar: getComputedStyle(document.getElementById('app-sidebar')).display, header: document.querySelector('header p.font-display')?.textContent, retry: !!document.querySelector('main [role=alert] button') })`);
   check("Route error: failed page shows an error with retry inside the shell", shown && d.sidebar === "flex" && d.header === "Assistant" && d.retry, JSON.stringify(d));
   await shot("1280-route-error");
-  b.ws.removeEventListener("message", chunkFailer);
-  await send("Fetch.disable");
+  await restoreChunk();
   consoleIssues.splice(errBefore); // React logs the caught error; expected here
 
   // 7. Reduced motion.
@@ -239,17 +247,14 @@ try {
 
   // 8. API offline (health requests failed in the browser).
   const before = consoleIssues.length;
-  await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/health*" }] });
-  const failer = (ev) => { const m = JSON.parse(ev.data); if (m.method === "Fetch.requestPaused") send("Fetch.failRequest", { requestId: m.params.requestId, errorReason: "ConnectionRefused" }); };
-  b.ws.addEventListener("message", failer);
+  const restoreHealth = await b.failRequests("*/api/health*");
   await send("Page.navigate", { url: BASE + "/dev/design-system" });
   const offline = await waitFor("/API offline/.test(document.querySelector('header [role=status]')?.textContent||'')", 10000);
   await waitFor("!!document.querySelector('main [role=alert] p')", 5000);
   d = await evaluate(`document.querySelector('main [role=alert] p')?.textContent`);
   check("API offline: header badge and real error message shown", offline && /Unable to reach the Origin Companion server/.test(d || ""), d);
   await shot("1280-api-offline");
-  b.ws.removeEventListener("message", failer);
-  await send("Fetch.disable");
+  await restoreHealth();
   consoleIssues.splice(before); // expected network errors from the simulated outage
 
   // 10. Phase 2: account flow with a synthetic profile file (no live lookups).
@@ -300,7 +305,12 @@ try {
     check("Import: synthetic profile file connects the account", connected);
     d = await evaluate("[...document.querySelectorAll('main .stat-value')].map((e) => e.textContent)");
     check("Overview: stats show known values, unknown values as —", d.includes("14") && d.includes("42") && d.includes("—"), JSON.stringify(d));
+    const nextObjective = await waitFor("[...document.querySelectorAll('main a')].some((a) => a.getAttribute('href')?.startsWith('/roadmap?objective='))", 5000);
+    check("Overview: next objective links to its roadmap details", nextObjective);
     await shot("1280-overview-connected");
+    const roadmapData = (await (await fetch(`${BASE}/api/planner/roadmap`)).json())?.data;
+    d = roadmapData?.objectives?.find((o) => o.id === "mastery-rank-trading")?.status;
+    check("Roadmap: imported Mastery Rank completes the trading objective", d === "completed", String(d));
 
     await go("/profile");
     await waitFor("[...document.querySelectorAll('main h2')].some((h) => h.textContent === 'Snapshot history')", 5000);
@@ -416,6 +426,31 @@ try {
     check("Quests: list renders with descriptions hidden by default", quests && d.expanded, JSON.stringify(d));
     await shot("1280-quests");
   }
+
+  // 13. Phase 5: Roadmap (read-only; no preferences or manual entries are written).
+  await viewport(1280, 900);
+  await go("/roadmap");
+  const roadmapReady = await waitFor("!!document.querySelector('main ol[aria-label=\"Recommended objectives\"]')", 8000);
+  d = await evaluate("({ headings: [...document.querySelectorAll('main h2')].map((h) => h.textContent), recommended: document.querySelectorAll('main ol[aria-label=\"Recommended objectives\"] > li').length, tracks: document.querySelectorAll('main ul[aria-label=Tracks] details').length, goals: document.querySelectorAll('main fieldset button[aria-pressed]').length })");
+  check("Roadmap: recommendations, focus, verification, tracks and method render", roadmapReady && ["Recommended next", "Focus", "To verify", "Tracks", "How ranking works"].every((h) => d.headings.includes(h)) && d.recommended >= 1 && d.recommended <= 5 && d.tracks >= 5 && d.goals === 9, JSON.stringify(d));
+  await clickSel("main ol[aria-label=\"Recommended objectives\"] > li button[aria-label^=Details]");
+  const dialogOpen = await waitFor("!!document.querySelector('[role=dialog] h2')", 3000);
+  d = await evaluate("({ title: document.querySelector('[role=dialog] h2')?.textContent, sections: [...document.querySelectorAll('[role=dialog] h3')].map((h) => h.textContent), url: location.search })");
+  check("Roadmap: details dialog explains requirements and score", dialogOpen && ["Requirements", "Done when", "Score breakdown"].every((h) => d.sections.includes(h)) && d.url.startsWith("?objective="), JSON.stringify(d));
+  await shot("1280-roadmap-dialog");
+  await viewport(320, 640);
+  await sleep(300);
+  d = await evaluate("(() => { const r = document.querySelector('[role=dialog]').getBoundingClientRect(); return { left: r.left, right: r.right, vw: innerWidth }; })()");
+  check("Roadmap 320px: dialog fits the viewport", d.left >= 0 && d.right <= d.vw, JSON.stringify(d));
+  await ESC();
+  const closed = await waitFor("!document.querySelector('[role=dialog]')", 3000);
+  check("Roadmap: Escape closes the dialog and clears the URL", closed && !(await evaluate("location.search")).includes("objective"));
+  await clickSel("main ul[aria-label=Tracks] details summary");
+  await sleep(200);
+  d = await evaluate("document.documentElement.scrollWidth - innerWidth");
+  check("Roadmap 320px: no horizontal overflow (track open)", d <= 0, `overflow=${d}px`);
+  await shot("320-roadmap");
+  await viewport(1280, 900);
 } catch (err) {
   check("smoke script ran to completion", false, String((err && err.stack) || err));
 } finally {
@@ -426,5 +461,7 @@ const failed = results.filter((r) => !r.ok);
 for (const r of results) console.log(`${r.ok ? "PASS" : "FAIL"}  ${r.name}${r.ok ? "" : "  -> " + r.detail}`);
 console.log(`\n${results.length - failed.length}/${results.length} passed`);
 console.log(`Console errors/warnings: ${consoleIssues.length}`);
+console.log(`Live account requests answered by the harness (never sent upstream): ${b.blockedRequests.length}`);
+for (const r of [...new Set(b.blockedRequests)]) console.log("  " + r);
 for (const c of [...new Set(consoleIssues)]) console.log("  " + c);
 process.exit(failed.length ? 1 : 0);

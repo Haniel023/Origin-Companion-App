@@ -14,6 +14,7 @@ const manualUpdate = z.discriminatedUnion("kind", [
     z.strictObject({ kind: z.literal("node"), key, status: z.enum(["complete", "incomplete"]).nullable() }),
     z.strictObject({ kind: z.literal("node-steel-path"), key, status: z.enum(["complete", "incomplete"]).nullable() }),
     z.strictObject({ kind: z.literal("quest"), key, status: z.enum(["not-started", "in-progress", "complete"]).nullable() }),
+    z.strictObject({ kind: z.literal("objective"), key, status: z.enum(["complete", "dismissed"]).nullable() }),
 ]);
 
 export function createProgressionRouter(service: ProgressionService): Router {

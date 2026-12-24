@@ -7,14 +7,13 @@ import { createRequestGuard } from "../integrations/warframe-profile/request-gua
 import { GameDataSourceError, type GameDataSource } from "../integrations/wfcd/wfcd-items-source.js";
 import { createAppSettingRepository } from "../repositories/app-setting.repository.js";
 import { createGameItemRepository } from "../repositories/game-item.repository.js";
-import { createManualProgressRepository } from "../repositories/manual-progress.repository.js";
 import { createProfileRepository } from "../repositories/profile.repository.js";
 import { sampleProfileJson } from "../test/fixtures/profile.js";
 import { fixtureDataset } from "../test/fixtures/wfcd.js";
+import { createTestDependencies } from "../test/test-dependencies.js";
 import { HttpError } from "../utils/http-error.js";
 import { createAccountService } from "./account.service.js";
 import { createGameDataService } from "./game-data.service.js";
-import { createProgressionService } from "./progression.service.js";
 
 const settings = createAppSettingRepository(db);
 const items = createGameItemRepository(db);
@@ -191,24 +190,7 @@ describe("profile enrichment", () => {
 describe("/api/codex routes", () => {
     const app = () => {
         const { service } = setup();
-        const accountService = createAccountService({
-            profiles: createProfileRepository(db),
-            settings,
-            source: null,
-            guard: createRequestGuard(settings),
-        });
-        return {
-            service,
-            app: createApp({
-                gameDataService: service,
-                accountService,
-                progressionService: createProgressionService({
-                    account: accountService,
-                    gameData: service,
-                    manual: createManualProgressRepository(db),
-                }),
-            }),
-        };
+        return { service, app: createApp(createTestDependencies({ gameDataService: service })) };
     };
 
     it("refreshes, searches and returns details", async () => {

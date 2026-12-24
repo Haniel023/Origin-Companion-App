@@ -58,6 +58,8 @@ export async function start(chromePath, outDir, port = 9333) {
     if (msg.id && pending.has(msg.id)) {
       const { resolve, reject } = pending.get(msg.id); pending.delete(msg.id);
       msg.error ? reject(new Error(JSON.stringify(msg.error))) : resolve(msg.result);
+    } else if (msg.method === "Fetch.requestPaused") {
+      void onPaused(msg.params);
     } else if (msg.method === "Runtime.consoleAPICalled" && ["error", "warning", "assert"].includes(msg.params.type)) {
       consoleIssues.push(`${msg.params.type}: ${msg.params.args.map((a) => a.value ?? a.description).join(" ")}`);
     } else if (msg.method === "Runtime.exceptionThrown") {
@@ -113,6 +115,59 @@ export async function start(chromePath, outDir, port = 9333) {
     await sleep(150);
   };
 
+  // A smoke run must never reach Warframe's servers: live account lookups and syncs are answered
+  // here instead of by the app server. Syncs get the same "cooldown" answer the server gives.
+  async function answerBlocked({ requestId, request }) {
+    let status = 503;
+    let body = { success: false, message: "Live account requests are disabled during smoke tests." };
+    if (/\/api\/account\/sync/.test(request.url)) {
+      const state = await (await fetch(`${BASE}/api/account`)).json();
+      status = 200;
+      body = { success: true, data: { outcome: "cooldown", message: "Live sync is disabled during smoke tests.", state: state.data } };
+    }
+    blockedRequests.push(`${request.method} ${new URL(request.url).pathname}`);
+    try {
+      await send("Fetch.fulfillRequest", {
+        requestId,
+        responseCode: status,
+        responseHeaders: [{ name: "Content-Type", value: "application/json" }],
+        body: Buffer.from(JSON.stringify(body)).toString("base64"),
+      });
+    } catch {
+      // The page navigated away and the request is gone; nothing was sent upstream either way.
+    }
+  }
+  const blockedRequests = [];
+  const LIVE_ACCOUNT = ["*/api/account/sync*", "*/api/account/connect*"];
+  const failing = new Set();
+  const globToRegExp = (glob) => new RegExp(`^${glob.split("*").map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*")}$`);
+  const applyPatterns = () =>
+    send("Fetch.enable", { patterns: [...LIVE_ACCOUNT, ...failing].map((urlPattern) => ({ urlPattern, requestStage: "Request" })) });
+
+  async function onPaused(params) {
+    const { requestId, request } = params;
+    try {
+      if (LIVE_ACCOUNT.some((glob) => globToRegExp(glob).test(request.url))) return await answerBlocked(params);
+      if ([...failing].some((glob) => globToRegExp(glob).test(request.url))) {
+        return await send("Fetch.failRequest", { requestId, errorReason: "ConnectionRefused" });
+      }
+      await send("Fetch.continueRequest", { requestId });
+    } catch {
+      // The request was cancelled (for example by a navigation).
+    }
+  }
+
+  /** Fails matching requests in the browser until the returned function is called. */
+  const failRequests = async (glob) => {
+    failing.add(glob);
+    await applyPatterns();
+    return async () => {
+      failing.delete(glob);
+      await applyPatterns();
+    };
+  };
+  await applyPatterns();
+
   await send("Runtime.enable"); await send("Log.enable"); await send("Page.enable");
   await send("Emulation.setFocusEmulationEnabled", { enabled: true });
 
@@ -125,7 +180,7 @@ export async function start(chromePath, outDir, port = 9333) {
   };
 
   return {
-    ws, send, evaluate, waitFor, viewport, go, shot, hover, clickSel, consoleIssues, stop,
+    ws, send, evaluate, waitFor, viewport, go, shot, hover, clickSel, consoleIssues, blockedRequests, failRequests, stop,
     TAB: () => key("Tab", "Tab", 9),
     SHIFT_TAB: () => key("Tab", "Tab", 9, undefined, 8),
     ENTER: () => key("Enter", "Enter", 13, "\r"),

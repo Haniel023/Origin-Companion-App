@@ -23,6 +23,7 @@ import { ConnectAccountPanel } from "@/features/account/ConnectAccountPanel";
 import { syncBadge } from "@/features/account/sync-status";
 import { SyncStatusPanel } from "@/features/account/SyncStatusPanel";
 import { useAccountState, useProfileView } from "@/features/account/use-account";
+import { NextObjectivePanel } from "@/features/planner/NextObjectivePanel";
 
 export default function OverviewPage() {
   const account = useAccountState();
@@ -112,7 +113,13 @@ function ConnectOverview() {
         </h2>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <OverviewPanel icon={Target} title="Next objective" status="Phase 5" description="Your highest-impact next step, with why and how." />
+          <OverviewPanel
+            icon={Target}
+            title="Next objective"
+            status="Roadmap open"
+            description="Browse the roadmap now; connecting your account ranks it from your own progress."
+            to="/roadmap"
+          />
           <OverviewPanel icon={CalendarClock} title="Session plan" status="Phase 6" description="Objectives fitted to a 30 to 180 minute session." />
           <OverviewPanel icon={Radar} title="Live activities" status="Phase 8" description="Fissures, sorties and other activities relevant to you." />
           <OverviewPanel icon={RefreshCw} title="Sync status" status="Never synced" description="Last successful sync and refresh cooldown." />
@@ -161,7 +168,7 @@ function ConnectedOverview({ state }: { state: AccountState }) {
         </Card>
 
         <div className="grid grid-cols-1 gap-4">
-          <OverviewPanel icon={Target} title="Next objective" status="Phase 5" description="Recommendations are built in Phase 5 from your account data and goals." />
+          <NextObjectivePanel />
           <OverviewPanel icon={CalendarClock} title="Session plan" status="Phase 6" description="Time-budgeted session plans arrive in Phase 6." />
           <OverviewPanel icon={Radar} title="Live activities" status="Phase 8" description="Relevant fissures, sorties and rotations arrive in Phase 8." />
         </div>
@@ -191,9 +198,11 @@ interface OverviewPanelProps {
   title: string;
   status: string;
   description: string;
+  /** Makes the title a link to an available page. */
+  to?: string;
 }
 
-function OverviewPanel({ icon: Icon, title, status, description }: OverviewPanelProps) {
+function OverviewPanel({ icon: Icon, title, status, description, to }: OverviewPanelProps) {
   return (
     <Card className="sci-fi-panel gap-3 p-4">
       <div className="flex items-start justify-between gap-3">
@@ -204,7 +213,15 @@ function OverviewPanel({ icon: Icon, title, status, description }: OverviewPanel
       </div>
 
       <div className="space-y-1">
-        <h3 className="font-display text-lg font-semibold tracking-wide">{title}</h3>
+        <h3 className="font-display text-lg font-semibold tracking-wide">
+          {to ? (
+            <Link to={to} className="underline-offset-2 hover:underline">
+              {title}
+            </Link>
+          ) : (
+            title
+          )}
+        </h3>
         <p className="text-xs leading-relaxed text-muted-foreground">{description}</p>
       </div>
     </Card>

@@ -12,6 +12,8 @@ import type {
     StarChartView,
 } from "@origin-companion/shared";
 
+import { OBJECTIVE_CATALOG } from "../engines/planner/catalog.js";
+import { isGeneratedObjectiveId } from "../engines/planner/planner.js";
 import { buildMasteryView } from "../engines/progression/mastery.js";
 import { buildQuestLog } from "../engines/progression/quests.js";
 import { buildStarChartView } from "../engines/progression/star-chart.js";
@@ -26,7 +28,17 @@ export interface ProgressionServiceDeps {
     manual: ManualProgressRepository;
 }
 
+export interface ProgressionSnapshot {
+    sources: ProgressionSources;
+    profile: NormalizedProfile | null;
+    mastery: MasteryView;
+    starChart: StarChartView;
+    quests: QuestLogView;
+}
+
 export interface ProgressionService {
+    /** Every view from one profile load, for the planner. */
+    getSnapshot(): Promise<ProgressionSnapshot>;
     getMastery(): Promise<MasteryView>;
     getStarChart(): Promise<StarChartView>;
     getQuests(): Promise<QuestLogView>;
@@ -72,6 +84,12 @@ export function createProgressionService(deps: ProgressionServiceDeps): Progress
 
     /** The entry a manual key must name, so typos and stale keys are refused. */
     async function assertKnown(kind: ManualProgressKind, key: string): Promise<void> {
+        if (kind === "objective") {
+            if (!OBJECTIVE_CATALOG.some((entry) => entry.id === key) && !isGeneratedObjectiveId(key)) {
+                throw notFound("That objective is not in the planner.");
+            }
+            return;
+        }
         const { metadata } = await gameData.lookup([key]);
         const item = metadata.get(key);
         const valid =
@@ -86,44 +104,47 @@ export function createProgressionService(deps: ProgressionServiceDeps): Progress
         }
     }
 
+    type Base = Awaited<ReturnType<typeof load>>;
+
+    async function mastery({ sources, profile }: Base): Promise<MasteryView> {
+        const [masterable, rows] = await Promise.all([gameData.listMasterable(), manual.list(["item"])]);
+        return buildMasteryView({ sources, masterable, profile, manual: byKey<ManualItemStatus>(rows, "item") });
+    }
+
+    async function starChart({ sources, profile }: Base): Promise<StarChartView> {
+        const [nodes, reference, rows] = await Promise.all([
+            gameData.listCategory("Node"),
+            gameData.reference(),
+            manual.list(["node", "node-steel-path"]),
+        ]);
+        return buildStarChartView({
+            sources,
+            nodes,
+            solNodes: reference.solNodes,
+            profile,
+            manualNormal: byKey<ManualNodeStatus>(rows, "node"),
+            manualSteelPath: byKey<ManualNodeStatus>(rows, "node-steel-path"),
+        });
+    }
+
+    async function questLog({ sources }: Base): Promise<QuestLogView> {
+        const [quests, rows] = await Promise.all([gameData.listCategory("Quests"), manual.list(["quest"])]);
+        const entries = new Map(
+            rows.map((row) => [row.key, { status: row.status as QuestStatus, updatedAt: row.updatedAt.toISOString() }])
+        );
+        return buildQuestLog(sources, quests, entries);
+    }
+
     return {
-        async getMastery() {
-            const [{ sources, profile }, masterable, rows] = await Promise.all([
-                load(),
-                gameData.listMasterable(),
-                manual.list(["item"]),
-            ]);
-            return buildMasteryView({ sources, masterable, profile, manual: byKey<ManualItemStatus>(rows, "item") });
+        async getSnapshot() {
+            const base = await load();
+            const [masteryView, starChartView, quests] = await Promise.all([mastery(base), starChart(base), questLog(base)]);
+            return { ...base, mastery: masteryView, starChart: starChartView, quests };
         },
 
-        async getStarChart() {
-            const [{ sources, profile }, nodes, reference, rows] = await Promise.all([
-                load(),
-                gameData.listCategory("Node"),
-                gameData.reference(),
-                manual.list(["node", "node-steel-path"]),
-            ]);
-            return buildStarChartView({
-                sources,
-                nodes,
-                solNodes: reference.solNodes,
-                profile,
-                manualNormal: byKey<ManualNodeStatus>(rows, "node"),
-                manualSteelPath: byKey<ManualNodeStatus>(rows, "node-steel-path"),
-            });
-        },
-
-        async getQuests() {
-            const [{ sources }, quests, rows] = await Promise.all([
-                load(),
-                gameData.listCategory("Quests"),
-                manual.list(["quest"]),
-            ]);
-            const entries = new Map(
-                rows.map((row) => [row.key, { status: row.status as QuestStatus, updatedAt: row.updatedAt.toISOString() }])
-            );
-            return buildQuestLog(sources, quests, entries);
-        },
+        getMastery: async () => mastery(await load()),
+        getStarChart: async () => starChart(await load()),
+        getQuests: async () => questLog(await load()),
 
         async listManual() {
             return (await manual.list()).map(toEntry);

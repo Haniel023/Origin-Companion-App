@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { StarChartView } from "@origin-companion/shared";
+import { useSearchParams } from "react-router";
 import { GitMerge, Globe, Orbit } from "lucide-react";
 
 import { PageHeader } from "@/components/common/PageHeader";
@@ -20,12 +21,24 @@ import { formatNumber } from "@/utils/format";
 
 export default function StarChartPage() {
   const item = getNavItem("star-chart");
+  const [params, setParams] = useSearchParams();
+  const tab = params.get("tab") === "quests" ? "quests" : "chart";
+  const changeTab = (value: string) =>
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        if (value === "quests") next.set("tab", "quests");
+        else next.delete("tab");
+        return next;
+      },
+      { replace: true }
+    );
 
   return (
     <div className="space-y-6 animate-fade-in-up">
       <PageHeader eyebrow="Progression" title="Star Chart" description={item.description} />
 
-      <Tabs defaultValue="chart" className="gap-4">
+      <Tabs value={tab} onValueChange={changeTab} className="gap-4">
         <TabsList>
           <TabsTrigger value="chart">Star Chart</TabsTrigger>
           <TabsTrigger value="quests">Quests</TabsTrigger>

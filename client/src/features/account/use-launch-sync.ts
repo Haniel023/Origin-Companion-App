@@ -11,8 +11,8 @@ export function resetLaunchSync() {
 }
 
 /**
- * Requests a launch sync when the app opens. The server decides whether the
- * cooldown allows it, so opening the app often never hammers the upstream.
+ * Requests a launch sync when the app opens, unless the known cooldown is still
+ * running. The server decides again, so opening the app often never hammers the upstream.
  */
 export function useLaunchSync() {
   const { data } = useAccountState();
@@ -25,7 +25,10 @@ export function useLaunchSync() {
 
     launchHandled = true;
 
-    if (data.connected && data.preferences.syncOnLaunch && data.sync.liveSyncAvailable) {
+    // The server enforces the cooldown too; skipping here avoids a pointless request on every page load.
+    const coolingDown = data.sync.nextAllowedAt !== null && Date.parse(data.sync.nextAllowedAt) > Date.now();
+
+    if (data.connected && data.preferences.syncOnLaunch && data.sync.liveSyncAvailable && !coolingDown) {
       mutate("launch");
     }
   }, [data, mutate]);
